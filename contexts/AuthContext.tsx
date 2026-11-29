@@ -278,6 +278,7 @@ export const getEffectiveStreak = (streakDays: number, lastLoginDate?: string | 
 };
 
 async function trackLoginStreak(userId: string) {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   // Delegate daily login streak tracking and XP award to server-authoritative engine
   await reportXpEvent({ type: 'DAILY_LOGIN' }).catch((err) => {
     console.warn('Failed to record daily login streak on server:', err);
@@ -295,9 +296,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshProfile = async (forceServer = true): Promise<UserProfile | null> => {
     const currentUser = auth.currentUser;
     if (!currentUser) return null;
+    const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+    const shouldFetchServer = forceServer && isOnline;
     const userDocRef = doc(db, 'users', currentUser.uid);
     try {
-      const snap = forceServer
+      const snap = shouldFetchServer
         ? await getDocFromServer(userDocRef).catch(() => getDoc(userDocRef))
         : await getDoc(userDocRef);
       if (snap.exists()) {
@@ -382,8 +385,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         return freshProfile;
       }
-    } catch (err) {
-      console.warn('Profile refresh warning:', err);
+    } catch (err: any) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        // Expected when offline; silently continue using cached profile
+      } else {
+        console.warn('Profile refresh warning:', err);
+      }
     }
     return null;
   };
@@ -474,21 +481,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // Background tasks that must NOT block or fail the auth session
-        trackLoginStreak(firebaseUser.uid).catch((err) =>
-          console.warn('Failed to track login streak:', err)
-        );
-        reconcileMissingUserXp(firebaseUser.uid)
-          .then((reconciled) => {
-            if (reconciled > 0) {
-              refreshProfile(true);
-            }
-          })
-          .catch((err) =>
-            console.warn('Failed to reconcile missing XP:', err)
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          trackLoginStreak(firebaseUser.uid).catch((err) =>
+            console.warn('Failed to track login streak:', err)
           );
-        deleteViewedNotifications(firebaseUser.uid).catch((err) =>
-          console.warn('Failed to cleanup notifications:', err)
-        );
+          reconcileMissingUserXp(firebaseUser.uid)
+            .then((reconciled) => {
+              if (reconciled > 0) {
+                refreshProfile(true);
+              }
+            })
+            .catch((err) =>
+              console.warn('Failed to reconcile missing XP:', err)
+            );
+          deleteViewedNotifications(firebaseUser.uid).catch((err) =>
+            console.warn('Failed to cleanup notifications:', err)
+          );
+        }
       } else {
         setProfile(null);
       }
@@ -505,9 +514,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const startFallbackPolling = () => {
       if (pollInterval) return;
       pollInterval = setInterval(() => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
         refreshProfile(true);
-      }, 10000);
+      }, 15000);
     };
+
+    const handleOnline = () => {
+      refreshProfile(true);
+    };
+    window.addEventListener('online', handleOnline);
 
     const userDocRef = doc(db, 'users', user.uid);
     let unsubProfile = () => {};
@@ -597,22 +612,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         },
         (err) => {
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            // Quietly ignore while offline; listener will resume when back online
+            return;
+          }
           console.warn('Realtime profile listener error, activating resilient polling:', err);
           startFallbackPolling();
           refreshProfile(true);
         }
       );
     } catch (subErr) {
-      console.warn('Could not attach profile listener, starting polling:', subErr);
-      startFallbackPolling();
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        console.warn('Could not attach profile listener, starting polling:', subErr);
+        startFallbackPolling();
+      }
     }
 
     // Refresh when user returns to the tab
     const handleFocus = () => {
-      refreshProfile(true);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        refreshProfile(true);
+      }
     };
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && (typeof navigator === 'undefined' || navigator.onLine)) {
         refreshProfile(true);
       }
     };
@@ -622,6 +645,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       unsubProfile();
       if (pollInterval) clearInterval(pollInterval);
+      window.removeEventListener('online', handleOnline);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };

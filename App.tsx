@@ -11,6 +11,7 @@ import { CampaignHubTab } from './components/CampaignBanner';
 import { CampaignHubModal } from './components/CampaignHubModal';
 import { Button } from './components/Button';
 import { ThemeToggle } from './components/ThemeToggle';
+import { OfflineBanner } from './components/OfflineBanner';
 import { useAuth } from './contexts/AuthContext';
 import { useToast } from './components/Toast';
 import {
@@ -307,6 +308,7 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-neutral-950 font-sans text-neutral-900 dark:text-neutral-100 transition-colors duration-200">
       <ScrollRestoration />
+      <OfflineBanner />
 
       {/* ── Navbar ── */}
       <header className="sticky top-0 z-40 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-xl border-b border-neutral-200/60 dark:border-neutral-800/80">

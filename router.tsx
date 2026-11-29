@@ -1,16 +1,18 @@
-import React, { lazy, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
 import App from './App';
+import { RouteErrorBoundary } from './components/RouteErrorBoundary';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const LandingPage = lazy(() => import('./pages/LandingPage'));
-const HomePage = lazy(() => import('./pages/HomePage'));
-const ProfilePage = lazy(() => import('./pages/ProfilePage'));
-const AdminPage = lazy(() => import('./pages/AdminPage'));
-const ProjectPage = lazy(() => import('./pages/ProjectPage'));
-const LitClubPage = lazy(() => import('./pages/LitClubPage'));
-const WritingPage = lazy(() => import('./pages/WritingPage'));
-const WelcomePage = lazy(() => import('./pages/WelcomePage'));
-const DocsPage = lazy(() => import('./pages/DocsPage'));
+const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
+const HomePage = lazyWithRetry(() => import('./pages/HomePage'));
+const ProfilePage = lazyWithRetry(() => import('./pages/ProfilePage'));
+const AdminPage = lazyWithRetry(() => import('./pages/AdminPage'));
+const ProjectPage = lazyWithRetry(() => import('./pages/ProjectPage'));
+const LitClubPage = lazyWithRetry(() => import('./pages/LitClubPage'));
+const WritingPage = lazyWithRetry(() => import('./pages/WritingPage'));
+const WelcomePage = lazyWithRetry(() => import('./pages/WelcomePage'));
+const DocsPage = lazyWithRetry(() => import('./pages/DocsPage'));
 
 const PageLoader = () => (
   <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
@@ -29,13 +31,16 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: withSuspense(LandingPage),
+    errorElement: <RouteErrorBoundary />,
   },
   {
     path: '/welcome',
     element: withSuspense(WelcomePage),
+    errorElement: <RouteErrorBoundary />,
   },
   {
     element: <App />,
+    errorElement: <RouteErrorBoundary />,
     children: [
       {
         path: 'browse',
@@ -65,6 +70,14 @@ export const router = createBrowserRouter([
         path: 'docs',
         element: withSuspense(DocsPage),
       },
+      {
+        path: '*',
+        element: <RouteErrorBoundary isNotFound />,
+      },
     ],
+  },
+  {
+    path: '*',
+    element: <RouteErrorBoundary isNotFound />,
   },
 ]);

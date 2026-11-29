@@ -27,6 +27,7 @@ import {
   INTEREST_OPTIONS,
 } from '../shared/profileOptions';
 import { Button } from '../components/Button';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { uploadStudentIdCard, saveOnboardingDraftFields } from '../services/firestoreService';
 
 const WELCOME_DRAFT_KEY = 'goboard_welcome_draft';
@@ -354,6 +355,7 @@ export const WelcomePage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col justify-between p-4 md:p-8">
+      <OfflineBanner />
       {/* Top Header */}
       <header className="max-w-2xl mx-auto w-full flex items-center justify-between pb-6 border-b border-neutral-200/80 dark:border-neutral-800">
         <div className="flex items-center gap-3">

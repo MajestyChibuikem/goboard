@@ -9,6 +9,41 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { UserCacheProvider } from './contexts/UserCacheContext';
 import { router } from './router';
 
+// ─── Global Network & Chunk Load Error Handlers ───
+
+// Catch Vite dynamic chunk preload errors (e.g. after new deployments or network drops)
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  const reloadKey = 'goboard_preload_reload';
+  if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem(reloadKey) && navigator.onLine) {
+    sessionStorage.setItem(reloadKey, 'true');
+    window.location.reload();
+  }
+});
+
+// Suppress known Firebase 12.x internal assertion crash when auth token fails while offline
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  const msg = String(reason?.message || reason || '');
+  if (
+    msg.includes('FIRESTORE') &&
+    msg.includes('INTERNAL ASSERTION FAILED') &&
+    (msg.includes('auth/network-request-failed') || msg.includes('3c6b'))
+  ) {
+    // Gracefully prevent unhandled rejection noise when offline
+    event.preventDefault();
+  }
+});
+
+// Reset chunk reload lock on successful application load
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('goboard_preload_reload');
+    }
+  }, 3000);
+});
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");

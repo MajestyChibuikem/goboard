@@ -767,6 +767,9 @@ async function executeClientXpFallback(
         return { success: false, awarded: 0 };
     }
   } catch (err: any) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { success: false, awarded: 0, error: 'CLIENT_OFFLINE' };
+    }
     console.warn(`Client XP fallback error for ${payload.type}:`, err);
     return { success: false, awarded: 0, error: err?.message };
   }
@@ -779,6 +782,11 @@ export async function reportXpEvent(payload: XpEventPayload): Promise<XpEventRes
   const currentUser = auth.currentUser;
   if (!currentUser) {
     return { success: false, awarded: 0, reason: 'NOT_AUTHENTICATED' };
+  }
+
+  // If offline, bypass server network call to avoid auth token refresh errors
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return executeClientXpFallback(currentUser.uid, payload);
   }
 
   try {
@@ -807,8 +815,12 @@ export async function reportXpEvent(payload: XpEventPayload): Promise<XpEventRes
         };
       }
     }
-  } catch (err) {
-    console.warn(`XP event ${payload.type} server unreachable, using client fallback:`, err);
+  } catch (err: any) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      // Expected when offline; suppress noisy warning
+    } else {
+      console.warn(`XP event ${payload.type} server unreachable, using client fallback:`, err);
+    }
   }
 
   return executeClientXpFallback(currentUser.uid, payload);
@@ -821,6 +833,7 @@ export async function reportXpEvent(payload: XpEventPayload): Promise<XpEventRes
 export async function reconcileMissingUserXp(uid: string): Promise<number> {
   const currentUser = auth.currentUser;
   if (!currentUser || currentUser.uid !== uid) return 0;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return 0;
 
   try {
     const res = await reportXpEvent({ type: 'RECONCILE_XP' });

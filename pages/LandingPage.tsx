@@ -10,6 +10,7 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import { AuthModal } from '../components/AuthModal';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../contexts/AuthContext';
 
 const LandingPage: React.FC = () => {
@@ -96,6 +97,7 @@ const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen font-sans overflow-x-hidden">
+      <OfflineBanner />
 
       {/* ═══════════════════════════════════════════
           SECTION 1 — HERO (dark, full-viewport, fixed bg)
