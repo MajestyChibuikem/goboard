@@ -896,6 +896,11 @@ export const WelcomePage: React.FC = () => {
                   Complete Setup & Claim 25 XP
                 </Button>
               </div>
+
+              <p className="text-[11px] text-neutral-400 dark:text-neutral-500 text-center mt-3">
+                By joining GoBoard, you agree that anonymous usage statistics (signups, project counts, activity) 
+                may be collected to improve the platform and report on its academic impact.
+              </p>
             </motion.div>
           )}
         </AnimatePresence>
