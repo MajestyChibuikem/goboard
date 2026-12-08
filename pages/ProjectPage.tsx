@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { Project } from '../types';
 import { ProjectDetailView } from '../components/ProjectDetailView';
-import { PublicProfileModal } from '../components/PublicProfileModal';
 import { getProjectBySlugOrId } from '../services/firestoreService';
 import { canViewItem } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -11,6 +10,8 @@ import type { HomeContext } from './HomePage';
 const ProjectPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Profiles are pages now: /u/<uid> redirects to /u/<handle> once loaded.
+  const openProfile = (uid: string) => navigate(`/u/${uid}`);
   const { user, profile } = useAuth();
   const {
     projects,
@@ -22,7 +23,6 @@ const ProjectPage: React.FC = () => {
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedProfileUserId, setSelectedProfileUserId] = useState<string | null>(null);
 
   // Try to find the project in the already-loaded list first, then fall back to Firestore
   useEffect(() => {
@@ -94,18 +94,11 @@ const ProjectPage: React.FC = () => {
         onProjectClick={(p) => navigate(`/project/${p.slug || p.id}`)}
         onVote={handleVote}
         onRequireAuth={() => requireAuth(() => {})}
-        onProfileClick={(userId) => setSelectedProfileUserId(userId)}
+        onProfileClick={(userId) => openProfile(userId)}
         voted={userVotes.has(project.id)}
         disabled={votingPending.has(project.id)}
       />
 
-      {selectedProfileUserId && (
-        <PublicProfileModal
-          userId={selectedProfileUserId}
-          onClose={() => setSelectedProfileUserId(null)}
-          onProjectClick={(p) => navigate(`/project/${p.slug || p.id}`)}
-        />
-      )}
     </>
   );
 };

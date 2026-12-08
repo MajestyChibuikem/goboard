@@ -2,6 +2,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "functions": {
+    "api/render.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "headers": [
     {
       "source": "/(llms\\.txt|llms-full\\.txt|.*\\.md)",
@@ -38,6 +43,30 @@
     {
       "source": "/__/auth/(.*)",
       "destination": "https://gotechboard-7af85.firebaseapp.com/__/auth/$1"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/u/:id",
+      "destination": "/api/render?kind=profile&id=:id"
+    },
+    {
+      "source": "/project/:id",
+      "destination": "/api/render?kind=project&id=:id"
+    },
+    {
+      "source": "/writing/:id",
+      "destination": "/api/render?kind=writing&id=:id"
+    },
+    {
+      "source": "/browse",
+      "destination": "/api/render?kind=browse"
+    },
+    {
+      "source": "/lit-club",
+      "destination": "/api/render?kind=lit-club"
     },
     {
       "source": "/((?!api/|.*\\.(?:txt|md|xml|json|ico|png|jpg|webp|svg|css|js)$).*)",

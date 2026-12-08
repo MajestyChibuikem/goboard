@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, BoardNotice, CampaignConfig, SortOption } from '../types';
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectGridSkeleton } from '../components/Skeleton';
-import { PublicProfileModal } from '../components/PublicProfileModal';
 import { CampaignBanner, CampaignHubTab } from '../components/CampaignBanner';
 import { Button } from '../components/Button';
 import { useAuth } from '../contexts/AuthContext';
@@ -111,9 +110,9 @@ const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  // Profiles are pages now: /u/<uid> redirects to /u/<handle> once loaded.
+  const openProfile = (uid: string) => navigate(`/u/${uid}`);
   const navigationType = useNavigationType();
-
-  const [selectedProfileUserId, setSelectedProfileUserId] = useState<string | null>(null);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -288,7 +287,7 @@ const HomePage: React.FC = () => {
   }, [projects, searchQuery, selectedCategory, sortBy, showFavorites, showOpenToContributions, userFavorites]);
 
   const handleShowProfile = (userId: string) => {
-    setSelectedProfileUserId(userId);
+    openProfile(userId);
   };
 
   return (
@@ -999,13 +998,6 @@ const HomePage: React.FC = () => {
       )}
 
       {/* Public Profile Modal */}
-      {selectedProfileUserId && (
-        <PublicProfileModal
-          userId={selectedProfileUserId}
-          onClose={() => setSelectedProfileUserId(null)}
-          onProjectClick={handleProjectClick}
-        />
-      )}
     </div>
   );
 };

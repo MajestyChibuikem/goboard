@@ -6,7 +6,6 @@ import { INITIAL_PROJECTS, CATEGORIES } from './constants';
 import { SubmitProjectModal } from './components/SubmitProjectModal';
 import { AuthModal } from './components/AuthModal';
 import { NotificationBell } from './components/NotificationBell';
-import { PublicProfileModal } from './components/PublicProfileModal';
 import { CampaignHubTab } from './components/CampaignBanner';
 import { CampaignHubModal } from './components/CampaignHubModal';
 import { Button } from './components/Button';
@@ -61,7 +60,6 @@ const App: React.FC = () => {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userVotes, setUserVotes] = useState<Set<string>>(new Set());
   const [votingPending, setVotingPending] = useState<Set<string>>(new Set());
-  const [selectedProfileUserId, setSelectedProfileUserId] = useState<string | null>(null);
   const [userFavorites, setUserFavorites] = useState<Set<string>>(new Set());
   const [campaignConfig, setCampaignConfig] = useState<CampaignConfig>(DEFAULT_CAMPAIGN_CONFIG);
   const [isCampaignHubOpen, setIsCampaignHubOpen] = useState(false);
@@ -731,15 +729,6 @@ const App: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {selectedProfileUserId && (
-          <PublicProfileModal
-            userId={selectedProfileUserId}
-            onClose={() => setSelectedProfileUserId(null)}
-            onProjectClick={(project) => navigate(`/project/${project.slug || project.id}`)}
-          />
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>
         {isCampaignHubOpen && (

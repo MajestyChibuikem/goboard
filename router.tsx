@@ -14,6 +14,7 @@ const WritingPage = lazyWithRetry(() => import('./pages/WritingPage'));
 const WelcomePage = lazyWithRetry(() => import('./pages/WelcomePage'));
 const DocsPage = lazyWithRetry(() => import('./pages/DocsPage'));
 const StatsPage = lazyWithRetry(() => import('./pages/StatsPage'));
+const PublicProfilePage = lazyWithRetry(() => import('./pages/PublicProfilePage'));
 
 const PageLoader = () => (
   <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
@@ -75,6 +76,10 @@ export const router = createBrowserRouter([
       {
         path: 'docs',
         element: withSuspense(DocsPage),
+      },
+      {
+        path: 'u/:handle',
+        element: withSuspense(PublicProfilePage),
       },
       {
         path: '*',

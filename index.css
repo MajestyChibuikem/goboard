@@ -88,3 +88,27 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 /* Hide scrollbar utility */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ── Print: public profile "Download PDF" ──
+   Hide app chrome and interactive bits; keep a clean single-column portfolio. */
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; color: #111 !important; }
+  body > #root > div > header,
+  #root header.sticky,
+  .no-print,
+  #loading-screen {
+    display: none !important;
+  }
+  .print-only { display: block !important; }
+  .print-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border-color: #ddd !important;
+  }
+  .print-plain { background: #fff !important; color: #111 !important; }
+  .print-plain * { color: #111 !important; }
+  a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 9px; color: #555; word-break: break-all; }
+  .print-grid-1 { grid-template-columns: 1fr !important; }
+}
+.print-only { display: none; }

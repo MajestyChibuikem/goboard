@@ -560,6 +560,13 @@ service cloud.firestore {
         (!('githubProfile' in d) || d.githubProfile == null || d.githubProfile is map);
     }
 
+    // Public profile handles -> { uid }. Anyone can look one up; only the server
+    // (/api/claim-handle, in a transaction with users/{uid}.handle) writes them.
+    match /handles/{handle} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /users/{userId} {
       allow read: if true;
 

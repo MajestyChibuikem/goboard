@@ -1347,6 +1347,21 @@ function writingFromDoc(docSnap: any): Writing {
   } as Writing;
 }
 
+export async function getUserApprovedWritings(authorUid: string): Promise<Writing[]> {
+  try {
+    const snap = await getDocs(
+      query(writingsCol, where('authorUid', '==', authorUid), where('approvalStatus', '==', 'approved'))
+    );
+    return snap.docs
+      .map(writingFromDoc)
+      .filter((w) => !w.isSuspended)
+      .sort((a, b) => new Date(b.datePosted).getTime() - new Date(a.datePosted).getTime());
+  } catch (err) {
+    console.warn('getUserApprovedWritings failed or access denied:', err);
+    return [];
+  }
+}
+
 export async function getWritingById(writingId: string): Promise<Writing | null> {
   try {
     const snap = await getDoc(doc(writingsCol, writingId));
@@ -2958,3 +2973,39 @@ export async function markCampaignSubmissionWinner(
 }
 
 
+
+// ─── Public profile handles ───
+
+/** True when nobody owns `handle` yet (or the current user owns it). */
+export async function isHandleAvailable(handle: string, myUid?: string): Promise<boolean> {
+  const snap = await getDoc(doc(db, 'handles', handle));
+  return !snap.exists() || (!!myUid && snap.data()?.uid === myUid);
+}
+
+/** Claims a handle for the signed-in user via the server (it enforces uniqueness). */
+export async function claimHandle(handle: string): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Sign in to choose a handle.');
+  const token = await currentUser.getIdToken();
+  const res = await fetch('/api/claim-handle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ handle }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body?.error || 'Could not save your handle.');
+  return body.handle;
+}
+
+/**
+ * Turns the `:handle` in /u/:handle into a uid. Accepts a handle or, for people who
+ * haven't picked one yet, a raw uid.
+ */
+export async function resolveProfileUid(handleOrUid: string): Promise<string | null> {
+  const key = handleOrUid.trim();
+  if (!key) return null;
+  const handleSnap = await getDoc(doc(db, 'handles', key.toLowerCase()));
+  if (handleSnap.exists()) return handleSnap.data()?.uid || null;
+  const userSnap = await getDoc(doc(db, 'users', key));
+  return userSnap.exists() ? key : null;
+}

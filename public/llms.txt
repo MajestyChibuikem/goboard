@@ -32,6 +32,9 @@
 
 - [Project Showcase Feed](https://goboard-psi.vercel.app/browse): Discover student projects, filter by category or "Open to PRs".
 - [Lit Club](https://goboard-psi.vercel.app/lit-club): Read creative writing and technical essays.
+- Student profiles: `https://goboard-psi.vercel.app/u/{handle}` (public portfolio: projects, writing, quests, GitHub activity). Pages are server-rendered with schema.org `ProfilePage`/`Person` JSON-LD.
+- Projects: `https://goboard-psi.vercel.app/project/{slug}` (server-rendered with `SoftwareSourceCode` JSON-LD).
+- [Sitemap](https://goboard-psi.vercel.app/sitemap.xml): every public project, writing and profile.
 - [Full Web Documentation](https://goboard-psi.vercel.app/docs): 19 chapters covering Git, Terminal, Quests, XP, Campaigns, Lecturers, and Security.
 - [Full Markdown Knowledge Base](https://goboard-psi.vercel.app/llms-full.txt): Complete single-file documentation for agents.
 
@@ -41,11 +44,14 @@
 - `POST /api/quest-check`: Real-time GitHub inspection engine for Genesis Quests and campaign repository validation.
 - `POST /api/insight`: Google Gemini 2.5 Flash architectural analysis for projects.
 - `POST /api/project-availability`: Verifies project title uniqueness.
+- `POST /api/claim-handle`: Claims a public profile handle (`/u/{handle}`) for the signed-in user.
+- `GET /api/stats`: Aggregate platform statistics (no personal data).
 - `GET /api/docs`: Machine-readable documentation endpoints (JSON / Markdown).
 
 ## Data Model & Firestore Schema
 
-- `/users/{userId}`: Student profile, total `xp`, `seasonXp`, `goCoins`, `verificationStatus` (`none` | `pending` | `verified` | `rejected`), `githubProfile`, `completedQuests`, `xpLedgerIds`.
+- `/users/{userId}`: Student profile, `handle`, total `xp`, `seasonXp`, `goCoins`, `verificationStatus` (`none` | `pending` | `verified` | `rejected`), `githubProfile`, `completedQuests`, `xpLedgerIds`. Private fields (email, payout details, ID card) live in `/users/{userId}/private/details`, readable only by the owner and admins.
+- `/handles/{handle}`: `{ uid }`, maps a public handle to its user.
 - `/projects/{projectId}`: Title, description, `repoUrl`, `techStack`, `status` (`idea` | `in-progress` | `beta` | `launched`), `approvalStatus` (`pending` | `approved` | `rejected`), `openToContributions`, `contributionAreas`, `githubMeta`, `updates` (Build Journey milestones & commits), `comments`.
 - `/campaignSubmissions/{submissionId}`: Prayer Book Redesign entries, `repoUrl`, `figmaUrl`, `pitchSummary`, `teamSize` (`solo` | `duo`), `likes`, `votedUserIds`, `status`.
 - `/writings/{writingId}`: Title, body, genre (`short-story` | `poem` | `essay`), authorUid, likes, comments.
