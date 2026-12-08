@@ -4,15 +4,16 @@
  *
  * Fields moved: email, bankDetails, studentIdCardUrl, verificationRejectionReason
  *
- * Usage (needs a Firebase service account with Firestore access):
- *   FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)" \
- *     node --experimental-strip-types scripts/migrate-private-fields.ts --dry-run
+ * Usage (needs a Firebase service account key with Firestore access):
+ *   node --experimental-strip-types scripts/migrate-private-fields.ts --key=path/to/key.json --dry-run
  *   ...then run again without --dry-run.
+ * Instead of --key you can set FIREBASE_SERVICE_ACCOUNT to the key's JSON.
  *
  * Safe to run more than once: existing private values are kept unless the public
  * document still holds a newer non-empty value, and public fields are only deleted
  * after the private copy is written.
  */
+import { readFileSync } from 'node:fs';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
@@ -21,12 +22,23 @@ const PRIVATE_FIELDS = ['email', 'bankDetails', 'studentIdCardUrl', 'verificatio
 const dryRun = process.argv.includes('--dry-run');
 
 function loadCredential() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  const keyArg = process.argv.find((a) => a.startsWith('--key='));
+  let raw = keyArg ? readFileSync(keyArg.slice('--key='.length), 'utf8') : process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) {
-    console.error('Set FIREBASE_SERVICE_ACCOUNT to the service account JSON.');
+    console.error('Pass --key=path/to/service-account.json (or set FIREBASE_SERVICE_ACCOUNT).');
     process.exit(1);
   }
-  const sa = JSON.parse(raw);
+  raw = raw.trim();
+  let sa: any;
+  try {
+    sa = JSON.parse(raw);
+  } catch {
+    sa = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+  }
+  if (!sa?.client_email || !sa?.private_key || !sa?.project_id) {
+    console.error('That does not look like a service account key (missing client_email, private_key or project_id).');
+    process.exit(1);
+  }
   return {
     projectId: sa.project_id,
     clientEmail: sa.client_email,
