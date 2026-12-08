@@ -1,4 +1,5 @@
 import { campaignFromData, campaignPhase, pickActiveCampaign, PUBLIC_CAMPAIGN_STATUSES } from '../shared/campaigns.js';
+import { APP_VERSION } from '../shared/version.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -172,7 +173,7 @@ export default async function handler(req: any, res: any) {
   // Return structured machine-readable JSON representation
   return res.status(200).json({
     app: 'GoBoard',
-    version: '2.4.0',
+    version: APP_VERSION,
     university: 'Godfrey Okoye University (GoUni), Enugu, Nigeria',
     faculty: 'Faculty of Computing',
     description:

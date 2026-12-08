@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { versionLabel } from '../shared/version';
 import { Link } from 'react-router-dom';
 import {
   Users,
@@ -377,7 +378,7 @@ export const StatsPage: React.FC = () => {
                   Telemetry snapshot generated: {new Date(stats.generatedAt).toLocaleString()}
                 </p>
                 <p className="text-[11px] text-neutral-400/80">
-                  Built by students, for students • Faculty of Computing • Godfrey Okoye University,
+                  GoBoard {versionLabel()} • Built by students, for students • Faculty of Computing • Godfrey Okoye University,
                   Enugu
                 </p>
               </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { releaseNotesUrl, versionLabel } from './shared/version';
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, CampaignConfig, SortOption } from './types';
@@ -537,6 +538,15 @@ const App: React.FC = () => {
                              <span className="text-[11px] text-neutral-400 truncate">{profile.rank}</span>
                            </div>
                          )}
+                         <a
+                           href={releaseNotesUrl()}
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           className="mt-2 inline-block text-[10px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 tabular-nums"
+                           title="What's new in this version"
+                         >
+                           GoBoard {versionLabel()}
+                         </a>
                        </div>
                        <div className="p-1.5 space-y-0.5">
                          <button

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { releaseNotesUrl, versionLabel } from '../shared/version';
 import { useNavigate } from 'react-router-dom';
 import {
   Clock,
@@ -459,7 +460,16 @@ const LandingPage: React.FC = () => {
             </button>
           </div>
           <p className="text-sm text-neutral-400 dark:text-neutral-500">
-            &copy; {new Date().getFullYear()} GoBoard. Built for GoUni students.
+            &copy; {new Date().getFullYear()} GoBoard. Built for GoUni students.{' '}
+            <a
+              href={releaseNotesUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tabular-nums hover:text-neutral-700 dark:hover:text-neutral-300"
+              title="Release notes"
+            >
+              {versionLabel()}
+            </a>
           </p>
         </div>
       </footer>

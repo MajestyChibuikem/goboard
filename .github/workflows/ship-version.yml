@@ -1,0 +1,45 @@
+name: Ship a version to production
+
+# Manually put any released version on production: a re-deploy, or a rollback to an
+# earlier version when a release goes wrong. Actions → "Ship a version to production"
+# → Run workflow → enter a tag such as v1.2.0.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to put on production (e.g. v1.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the tag is a release
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a version tag like v1.2.0"; exit 1
+          fi
+          git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}" >/dev/null || {
+            echo "::error::Tag $TAG does not exist"; exit 1
+          }
+      - name: Move the production branch to ${{ inputs.tag }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git push --force origin "refs/tags/${TAG}^{commit}:refs/heads/production"
+          echo "### Shipped ${TAG} to production (manual)" >> "$GITHUB_STEP_SUMMARY"
