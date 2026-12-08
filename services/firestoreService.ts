@@ -1138,6 +1138,48 @@ export async function createNotification(notification: Omit<Notification, 'id' |
   });
 }
 
+/**
+ * "Request to collaborate": tells a project's author that the signed-in student wants to
+ * help, with a link to their public profile. One request per student per project: the
+ * notification id is fixed, and the rules don't let the sender overwrite it.
+ */
+export async function requestCollaboration(params: {
+  project: Pick<Project, 'id' | 'title' | 'authorUid'>;
+  requester: { uid: string; displayName: string; handle?: string | null };
+  note?: string;
+}): Promise<void> {
+  const { project, requester } = params;
+  if (!project.authorUid || project.authorUid === requester.uid) {
+    throw new Error("You can't request to join your own project.");
+  }
+  const note = (params.note || '').trim().slice(0, 280);
+  const who = requester.handle ? `@${requester.handle}` : requester.displayName;
+  const now = new Date().toISOString();
+  const ref = doc(db, 'users', project.authorUid, 'notifications', `collab_${project.id}_${requester.uid}`);
+  try {
+    await setDoc(ref, {
+      type: 'collab_request',
+      userId: project.authorUid,
+      triggerUid: requester.uid,
+      triggerDisplayName: requester.displayName,
+      projectId: project.id,
+      projectTitle: project.title,
+      message: `${who} would like to collaborate on ${project.title}.`,
+      previewText: note || 'Open their profile to see their projects and GitHub.',
+      viewedAt: null,
+      link: { type: 'user', id: requester.handle || requester.uid },
+      createdAt: now,
+      // Kept for a week so the author has time to see it.
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+  } catch (err: any) {
+    if (err?.code === 'permission-denied') {
+      throw new Error("You've already sent a request for this project. The author will see it in their notifications.");
+    }
+    throw err;
+  }
+}
+
 export async function markNotificationAsViewed(userId: string, notificationId: string) {
   const notifRef = doc(db, 'users', userId, 'notifications', notificationId);
   await updateDoc(notifRef, {

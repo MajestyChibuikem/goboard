@@ -5,7 +5,7 @@ import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem }
 import { generateProjectInsight } from '../services/geminiService';
 import { fetchRepoPullRequests } from '../services/githubService';
 import { getProjectBadges, formatDate } from '../services/utils';
-import { ArrowLeft, Github, Sparkles, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users } from 'lucide-react';
+import { ArrowLeft, Github, Sparkles, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users, Handshake, Loader2 } from 'lucide-react';
 import { Button } from './Button';
 import { CommentSection } from './CommentSection';
 import { ProjectTimeline } from './ProjectTimeline';
@@ -28,6 +28,7 @@ import {
   uploadProjectImage,
   notifyAuthorOfPullRequest,
   resubmitProject,
+  requestCollaboration,
 } from '../services/firestoreService';
 import { UserAvatar } from './UserAvatar';
 import { ContributeModal } from './ContributeModal';
@@ -81,6 +82,36 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [editedContributionAreas, setEditedContributionAreas] = useState<string[]>(project.contributionAreas || []);
   const [editedContributionNeedsNote, setEditedContributionNeedsNote] = useState(project.contributionNeedsNote || '');
   const [showContributeModal, setShowContributeModal] = useState(false);
+  // "Request to collaborate" (notifies the author with a link to the requester's profile)
+  const [collabOpen, setCollabOpen] = useState(false);
+  const [collabNote, setCollabNote] = useState('');
+  const [collabSending, setCollabSending] = useState(false);
+  const [collabSent, setCollabSent] = useState(false);
+  const canRequestCollab = !!project.openToContributions && user?.uid !== project.authorUid;
+
+  const sendCollabRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !profile) {
+      onRequireAuth();
+      return;
+    }
+    setCollabSending(true);
+    try {
+      await requestCollaboration({
+        project,
+        requester: { uid: user.uid, displayName: profile.displayName || 'Student', handle: profile.handle },
+        note: collabNote,
+      });
+      setCollabSent(true);
+      setCollabOpen(false);
+      toast('Request sent! The author has your profile link.', 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Could not send your request.', 'error');
+      if (String(err?.message || '').startsWith("You've already")) setCollabSent(true);
+    } finally {
+      setCollabSending(false);
+    }
+  };
   const [editedImageFile, setEditedImageFile] = useState<File | null>(null);
   const [editedImagePreview, setEditedImagePreview] = useState<string | null>(null);
   const [syncingGitHub, setSyncingGitHub] = useState(false);
@@ -540,6 +571,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <GitPullRequest className="w-3.5 h-3.5" />
                 How to Contribute
               </button>
+              {canRequestCollab && (
+                <button
+                  type="button"
+                  onClick={() => (user ? setCollabOpen((o) => !o) : onRequireAuth())}
+                  disabled={collabSent}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-neutral-850 hover:bg-neutral-50 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 text-[12px] font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-default"
+                >
+                  <Handshake className="w-3.5 h-3.5" />
+                  {collabSent ? 'Request sent' : 'Request to collaborate'}
+                </button>
+              )}
               {project.repoUrl && (
                 <a
                   href={project.repoUrl}
@@ -554,6 +596,49 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               )}
             </div>
           </div>
+        )}
+
+        {collabOpen && canRequestCollab && (
+          <form
+            onSubmit={sendCollabRequest}
+            className="mt-3 p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-850/50 bg-white dark:bg-neutral-900 space-y-3"
+          >
+            <div className="text-[13px] font-semibold text-neutral-900 dark:text-white">
+              Ask {project.displayName || project.studentName || 'the author'} to collaborate
+            </div>
+            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">
+              They'll get a notification with a link to your public profile
+              {profile?.handle ? ` (@${profile.handle})` : ''}, so they can see your projects and GitHub and reach out.
+            </p>
+            <textarea
+              rows={3}
+              maxLength={280}
+              value={collabNote}
+              onChange={(e) => setCollabNote(e.target.value)}
+              placeholder="Optional: what you'd like to help with (e.g. the mobile layout, tests, docs)"
+              className="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-sm"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-neutral-400 tabular-nums">{collabNote.length}/280</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCollabOpen(false)}
+                  className="px-3 py-2 rounded-xl text-[12px] font-semibold text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={collabSending}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[12px] font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {collabSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Handshake className="w-3.5 h-3.5" />}
+                  Send request
+                </button>
+              </div>
+            </div>
+          </form>
         )}
       </div>
 

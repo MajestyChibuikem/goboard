@@ -17,6 +17,7 @@ import {
   deleteCampaign,
 } from '../../services/firestoreService';
 import { useAuth } from '../../contexts/AuthContext';
+import { announceCampaignOnServer } from '../../services/xpClient';
 import { useToast } from '../Toast';
 import { SimpleMarkdown } from '../SimpleMarkdown';
 import { CampaignCountdown, PHASE_LABEL } from '../CampaignCountdown';
@@ -147,6 +148,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
       await setCampaignStatus(draft, status, profile.uid);
       setDraft({ ...draft, status });
       toast(`Campaign is now ${status}.`, 'success');
+      if (status === 'open' || status === 'judging' || status === 'closed') void announceCampaignOnServer(draft.id);
     } catch (err: any) {
       toast(err?.message || 'Could not change the status.', 'error');
     } finally {

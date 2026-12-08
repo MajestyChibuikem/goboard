@@ -9,6 +9,7 @@ import {
 } from '../../shared/badges.js';
 import { ACTIVE_QUESTS } from '../../shared/questsConfig.js';
 import { normalizeAcademicLevel } from '../../shared/profileOptions.js';
+import { postToDiscord } from './discord.js';
 
 /**
  * Works out which badges a user has earned and saves any new ones to
@@ -92,7 +93,17 @@ export async function syncBadges(db: any, uid: string): Promise<BadgeId[]> {
 /** Never lets a badge problem fail the XP event that triggered it. */
 export async function syncBadgesSafe(db: any, uid: string): Promise<BadgeId[]> {
   try {
-    return await syncBadges(db, uid);
+    const ids = await syncBadges(db, uid);
+    if (ids.length) {
+      const user = (await db.collection('users').doc(uid).get()).data() || {};
+      await postToDiscord({
+        kind: 'badges_earned',
+        badges: ids.map((id) => BADGES[id].name),
+        student: String(user.displayName || 'A student'),
+        handle: user.handle || null,
+      });
+    }
+    return ids;
   } catch (err: any) {
     console.warn('[badges] sync failed for', uid, err?.message || err);
     return [];

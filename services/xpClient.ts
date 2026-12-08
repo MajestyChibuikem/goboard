@@ -295,6 +295,15 @@ export async function validateCampaignRepo(campaignId: string, repoUrl: string, 
   };
 }
 
+/** Posts a campaign's new status to Discord (admins only; each phase once). Never throws. */
+export async function announceCampaignOnServer(campaignId: string): Promise<void> {
+  try {
+    await postQuestCheck({ action: 'announce_campaign', campaignId });
+  } catch (err) {
+    console.warn('Campaign announcement failed:', err);
+  }
+}
+
 export async function approveCampaignSubmissionOnServer(submissionId: string) {
   const { response, data } = await postQuestCheck({
     action: 'approve_campaign_submission',

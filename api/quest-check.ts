@@ -1,6 +1,7 @@
 import { getQuestConfig, GOBOARD_REPO_FULL_NAME, GOBOARD_REPO_URL, type QuestId } from '../shared/questsConfig.js';
 import { XP_VALUES as XP_VALUES_STATIC } from './_lib/xpRules.js';
 import { syncBadgesSafe } from './_lib/badges.js';
+import { postToDiscord } from './_lib/discord.js';
 import { campaignFromData, campaignPhase, LEGACY_CAMPAIGN_ID } from '../shared/campaigns.js';
 import {
   normalizeFileContent,
@@ -490,6 +491,35 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    // ── Action 4: Admin announces a campaign status change on Discord ──
+    if (action === 'announce_campaign') {
+      if (userData.isAdmin !== true) {
+        return res.status(403).json({ success: false, error: 'Only administrators can announce campaigns.' });
+      }
+      const campaignId = String(body.campaignId || '').trim();
+      if (!campaignId) return res.status(400).json({ success: false, error: 'campaignId is required.' });
+      const ref = adminDb.collection('campaigns').doc(campaignId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'Campaign not found.' });
+      const campaign = campaignFromData(snap.id, snap.data() || {});
+      const phase = campaign.status;
+      if (phase !== 'open' && phase !== 'judging' && phase !== 'closed') {
+        return res.status(200).json({ success: true, announced: false });
+      }
+      // Each phase is announced once, even if an admin toggles the status back and forth.
+      const already: string[] = Array.isArray(snap.data()?.announcedPhases) ? snap.data()!.announcedPhases : [];
+      if (already.includes(phase)) return res.status(200).json({ success: true, announced: false });
+      await ref.update({ announcedPhases: FieldValue.arrayUnion(phase) });
+      await postToDiscord({
+        kind: 'campaign',
+        phase,
+        title: campaign.title,
+        tagline: campaign.tagline,
+        closesAt: campaign.closesAt || null,
+      });
+      return res.status(200).json({ success: true, announced: true });
+    }
+
     // ── Action 2: Validate Campaign Submission Repo ──
     if (action === 'validate_campaign_repo') {
       const campaignId = String(body.campaignId || LEGACY_CAMPAIGN_ID).trim();
@@ -695,6 +725,15 @@ export default async function handler(req: any, res: any) {
       newTotalSeasonXp = grantResult.newTotalSeasonXp;
     }
     const newBadges = allPassed ? await syncBadgesSafe(adminDb, uid) : [];
+    if (xpAwarded > 0) {
+      await postToDiscord({
+        kind: 'quest_completed',
+        questTitle: questConfig.title,
+        xp: xpAwarded,
+        student: String(userData.displayName || 'A student'),
+        handle: userData.handle || null,
+      });
+    }
 
     return res.status(200).json({
       success: true,

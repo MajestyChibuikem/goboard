@@ -8,16 +8,27 @@ import { useAuth } from '../contexts/AuthContext';
 import { getRank } from '../services/utils';
 import { TopBadges } from './BadgeIcon';
 
-/** Home sidebar "Top XP": defaults to the student's own level, with a Global toggle. */
-export const XpLeaderboardList: React.FC<{ onSelect: (uid: string) => void }> = ({ onSelect }) => {
+export type LevelScope = 'level' | 'global';
+
+/**
+ * Home sidebar "Top XP": defaults to the student's own level, with a Global toggle.
+ * Pass scope/onScopeChange to share the toggle with the feed.
+ */
+export const XpLeaderboardList: React.FC<{
+  onSelect: (uid: string) => void;
+  scope?: LevelScope;
+  onScopeChange?: (scope: LevelScope) => void;
+}> = ({ onSelect, scope: controlledScope, onScopeChange }) => {
   const { profile } = useAuth();
   const myLevel = normalizeAcademicLevel(profile?.academicLevel);
-  const [scope, setScope] = useState<'level' | 'global'>(myLevel ? 'level' : 'global');
+  const [ownScope, setOwnScope] = useState<LevelScope>(myLevel ? 'level' : 'global');
+  const scope = controlledScope ?? ownScope;
+  const setScope = (s: LevelScope) => (onScopeChange ? onScopeChange(s) : setOwnScope(s));
   const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
 
   useEffect(() => {
-    if (!myLevel && scope === 'level') setScope('global');
-  }, [myLevel, scope]);
+    if (!myLevel && scope === 'level' && !onScopeChange) setOwnScope('global');
+  }, [myLevel, scope, onScopeChange]);
 
   useEffect(() => {
     let cancelled = false;

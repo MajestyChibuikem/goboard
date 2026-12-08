@@ -1,5 +1,6 @@
-import { XpLeaderboardList } from '../components/XpLeaderboardList';
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { XpLeaderboardList, type LevelScope } from '../components/XpLeaderboardList';
+import { normalizeAcademicLevel } from '../shared/profileOptions';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, BoardNotice, CampaignConfig, SortOption } from '../types';
 import { ProjectCard } from '../components/ProjectCard';
@@ -111,6 +112,27 @@ const HomePage: React.FC = () => {
     setShowOpenToContributions,
   } = useOutletContext<HomeContext>();
   const { user, profile } = useAuth();
+
+  // Level / Global toggle shared by the feed and the sidebar leaderboard.
+  // Defaults to the student's own level; the choice is remembered on this device.
+  const myLevel = normalizeAcademicLevel(profile?.academicLevel);
+  const [levelScopeChoice, setLevelScopeChoice] = useState<LevelScope | null>(() => {
+    try {
+      const v = localStorage.getItem('gb_level_scope');
+      return v === 'level' || v === 'global' ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const levelScope: LevelScope = myLevel ? levelScopeChoice ?? 'level' : 'global';
+  const setLevelScope = useCallback((s: LevelScope) => {
+    setLevelScopeChoice(s);
+    try {
+      localStorage.setItem('gb_level_scope', s);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const { toast } = useToast();
   const navigate = useNavigate();
   // Profiles are pages now: /u/<uid> redirects to /u/<handle> once loaded.
@@ -262,6 +284,7 @@ const HomePage: React.FC = () => {
 
   const filteredProjects = useMemo(() => {
     let filtered = projects.filter(project => {
+      if (levelScope === 'level' && myLevel && normalizeAcademicLevel(project.level) !== myLevel) return false;
       if (showFavorites && !userFavorites.has(project.id)) return false;
       if (showOpenToContributions && !project.openToContributions) return false;
       const matchesSearch = project.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -282,7 +305,7 @@ const HomePage: React.FC = () => {
           return new Date(b.datePosted).getTime() - new Date(a.datePosted).getTime();
       }
     });
-  }, [projects, searchQuery, selectedCategory, sortBy, showFavorites, showOpenToContributions, userFavorites]);
+  }, [projects, searchQuery, selectedCategory, sortBy, showFavorites, showOpenToContributions, userFavorites, levelScope, myLevel]);
 
   const handleShowProfile = (userId: string) => {
     openProfile(userId);
@@ -319,8 +342,27 @@ const HomePage: React.FC = () => {
                 : selectedCategory}
             </h1>
             <p className="text-sm text-neutral-400 dark:text-neutral-500 mt-1">
-              {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''} {showOpenToContributions ? 'welcoming student pull requests & commits' : 'from GoUni students'}
+              {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''} {showOpenToContributions ? 'welcoming student pull requests & commits' : levelScope === 'level' && myLevel ? `from ${myLevel} students` : 'from GoUni students'}
             </p>
+            {myLevel && (
+              <div className="mt-2 inline-flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 p-0.5 rounded-lg" role="group" aria-label="Show projects from">
+                {(['level', 'global'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setLevelScope(s)}
+                    aria-pressed={levelScope === s}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                      levelScope === s
+                        ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-sm'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+                    }`}
+                  >
+                    {s === 'level' ? myLevel : 'All levels'}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Filter & Sort Bar */}
@@ -610,6 +652,14 @@ const HomePage: React.FC = () => {
             <h3 className="text-lg font-semibold text-neutral-900 mb-1">
               {showFavorites ? 'No favorites yet' : 'No projects found'}
             </h3>
+            {levelScope === 'level' && myLevel && !showFavorites && (
+              <p className="text-sm text-neutral-400 mb-3">
+                Nothing from {myLevel} students matches yet.{' '}
+                <button type="button" onClick={() => setLevelScope('global')} className="underline font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer">
+                  Show all levels
+                </button>
+              </p>
+            )}
             <p className="text-sm text-neutral-400 mb-6">
               {showFavorites ? 'Bookmark projects to save them here for quick access' : 'Be the first to submit a project in this category'}
             </p>
@@ -660,7 +710,7 @@ const HomePage: React.FC = () => {
             </div>
             <div className="px-2 pb-2">
               {leaderboardTab === 'xp' ? (
-                <XpLeaderboardList onSelect={handleShowProfile} />
+                <XpLeaderboardList onSelect={handleShowProfile} scope={levelScope} onScopeChange={setLevelScope} />
               ) : topGitHubBuilders.length > 0 ? (
                 topGitHubBuilders.map((b, idx) => (
                   <button
@@ -818,7 +868,7 @@ const HomePage: React.FC = () => {
               </div>
               <div className="px-2 pb-2">
                 {leaderboardTab === 'xp' ? (
-                  <XpLeaderboardList onSelect={handleShowProfile} />
+                  <XpLeaderboardList onSelect={handleShowProfile} scope={levelScope} onScopeChange={setLevelScope} />
                 ) : topGitHubBuilders.length > 0 ? (
                   topGitHubBuilders.map((b, idx) => (
                     <button
