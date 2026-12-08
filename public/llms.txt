@@ -35,6 +35,7 @@
 - Student profiles: `https://goboard-psi.vercel.app/u/{handle}` (public portfolio: projects, writing, quests, GitHub activity). Pages are server-rendered with schema.org `ProfilePage`/`Person` JSON-LD.
 - Projects: `https://goboard-psi.vercel.app/project/{slug}` (server-rendered with `SoftwareSourceCode` JSON-LD).
 - [Sitemap](https://goboard-psi.vercel.app/sitemap.xml): every public project, writing and profile.
+- [Leaderboard](https://goboard-psi.vercel.app/leaderboard): season and all-time XP rankings, per academic level (100–500 Level) or global. Students earn badges (Pioneer, Builder, Shipper, Contributor, streaks, Quest Master, campaign finalist/winner, Verified Student).
 - [Full Web Documentation](https://goboard-psi.vercel.app/docs): 19 chapters covering Git, Terminal, Quests, XP, Campaigns, Lecturers, and Security.
 - [Full Markdown Knowledge Base](https://goboard-psi.vercel.app/llms-full.txt): Complete single-file documentation for agents.
 
@@ -50,7 +51,7 @@
 
 ## Data Model & Firestore Schema
 
-- `/users/{userId}`: Student profile, `handle`, total `xp`, `seasonXp`, `goCoins`, `verificationStatus` (`none` | `pending` | `verified` | `rejected`), `githubProfile`, `completedQuests`, `xpLedgerIds`. Private fields (email, payout details, ID card) live in `/users/{userId}/private/details`, readable only by the owner and admins.
+- `/users/{userId}`: Student profile, `handle`, total `xp`, `seasonXp`, `goCoins`, `verificationStatus` (`none` | `pending` | `verified` | `rejected`), `githubProfile`, `completedQuests`, `badges`, `xpLedgerIds`. Private fields (email, payout details, ID card) live in `/users/{userId}/private/details`, readable only by the owner and admins.
 - `/handles/{handle}`: `{ uid }`, maps a public handle to its user.
 - `/projects/{projectId}`: Title, description, `repoUrl`, `techStack`, `status` (`idea` | `in-progress` | `beta` | `launched`), `approvalStatus` (`pending` | `approved` | `rejected`), `openToContributions`, `contributionAreas`, `githubMeta`, `updates` (Build Journey milestones & commits), `comments`.
 - `/campaignSubmissions/{submissionId}`: Prayer Book Redesign entries, `repoUrl`, `figmaUrl`, `pitchSummary`, `teamSize` (`solo` | `duo`), `likes`, `votedUserIds`, `status`.

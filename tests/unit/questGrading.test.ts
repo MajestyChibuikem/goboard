@@ -120,3 +120,14 @@ describe('rateLimitMessage', () => {
     expect(rateLimitMessage(null)).toContain('wait a minute');
   });
 });
+
+describe('repoListIncludes', () => {
+  it('matches full names case-insensitively', async () => {
+    const { repoListIncludes } = await import('../../api/_lib/questGrading');
+    const list = [{ full_name: 'someone/else' }, { full_name: 'MajestyChibuikem/GoBoard' }];
+    expect(repoListIncludes(list, 'majestychibuikem/goboard')).toBe(true);
+    expect(repoListIncludes(list, 'majestychibuikem/other')).toBe(false);
+    expect(repoListIncludes(null, 'a/b')).toBe(false);
+    expect(repoListIncludes([{ name: 'goboard' }], 'a/goboard')).toBe(false);
+  });
+});

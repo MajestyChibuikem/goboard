@@ -31,6 +31,8 @@ const CANONICAL_XP = {
   ONBOARDING_COMPLETE: 25,
   QUEST_1_BABY_STEPS: 25,
   QUEST_2_SHELL_BASICS: 50,
+  QUEST_3_STARGAZER: 10,
+  QUEST_4_WATCHER: 10,
   CAMPAIGN_SUBMISSION_APPROVED: 50,
 };
 
@@ -60,6 +62,22 @@ const CANONICAL_QUESTS = [
       '2-gouni_lab: 2-line Bash script (Line 1: #!/bin/bash, Line 2: mkdir -p /tmp/gouni_lab && touch /tmp/gouni_lab/ready.txt)',
       'All scripts must be executable (chmod +x)',
     ],
+  },
+  {
+    id: 'quest_3_stargazer',
+    title: 'Stargazer (side quest)',
+    xpReward: 10,
+    targetRepoName: 'MajestyChibuikem/goboard',
+    checkType: "GitHub API: the linked account's public starred repositories",
+    requirements: ['Star https://github.com/MajestyChibuikem/goboard from the linked GitHub account'],
+  },
+  {
+    id: 'quest_4_watcher',
+    title: 'Watcher (side quest)',
+    xpReward: 10,
+    targetRepoName: 'MajestyChibuikem/goboard',
+    checkType: "GitHub API: the linked account's public watched repositories",
+    requirements: ['Watch https://github.com/MajestyChibuikem/goboard (All Activity) from the linked GitHub account'],
   },
 ];
 

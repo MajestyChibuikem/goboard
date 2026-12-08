@@ -1,15 +1,5 @@
-const ACADEMIC_LEVELS = [
-  '100 Level',
-  '200 Level',
-  '300 Level',
-  '400 Level',
-  '500 Level',
-  '100L',
-  '200L',
-  '300L',
-  '400L',
-  '500L',
-];
+import { normalizeAcademicLevel } from '../shared/profileOptions.js';
+import { syncBadgesSafe } from './_lib/badges.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -215,6 +205,7 @@ export default async function handler(req: any, res: any) {
           acc.apply(tx, db);
         });
 
+        const newBadges = await syncBadgesSafe(db, authorUid);
         const authorSnap = await db.collection('users').doc(authorUid).get();
         const freshAuthorData = authorSnap.data() || {};
         const newTotalXp = Number(freshAuthorData.xp) || 0;
@@ -225,6 +216,7 @@ export default async function handler(req: any, res: any) {
           awarded,
           newTotalXp,
           newTotalSeasonXp,
+          newBadges,
         });
       }
 
@@ -727,7 +719,8 @@ export default async function handler(req: any, res: any) {
           acc.apply(tx, db);
         });
 
-        return res.status(200).json({ success: true, awarded, streakDays: finalStreak });
+        const newBadges = await syncBadgesSafe(db, callerUid);
+        return res.status(200).json({ success: true, awarded, streakDays: finalStreak, newBadges });
       }
 
       // ─────────────────────────────────────────────────────────────
@@ -895,11 +888,9 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ error: 'Department must be between 2 and 60 characters.' });
         }
 
-        const isAcademicLevelValid =
-          typeof academicLevel === 'string' &&
-          (ACADEMIC_LEVELS.includes(academicLevel.trim()) ||
-            (academicLevel.trim().length >= 2 && academicLevel.trim().length <= 30));
-        if (!isAcademicLevelValid) {
+        // Leaderboards group students by level, so only the canonical values are stored.
+        const normalizedLevel = normalizeAcademicLevel(academicLevel);
+        if (!normalizedLevel) {
           return res.status(400).json({ error: 'Valid Academic Level is required.' });
         }
 
@@ -940,7 +931,7 @@ export default async function handler(req: any, res: any) {
           acc.setUserExtraFields(callerUid, {
             displayName: displayName.trim(),
             department: department.trim(),
-            academicLevel: academicLevel.trim(),
+            academicLevel: normalizedLevel,
             interests: sanitizedInterests,
             onboardingCompletedAt: FieldValue.serverTimestamp(),
           });
@@ -953,12 +944,14 @@ export default async function handler(req: any, res: any) {
         const newTotalXp = Number(updatedUserData.xp) || 0;
         const newTotalSeasonXp = Number(updatedUserData.seasonXp) || 0;
 
+        const newBadges = await syncBadgesSafe(db, callerUid);
         return res.status(200).json({
           success: true,
           awarded,
           onboardingCompletedAt: new Date().toISOString(),
           newTotalXp,
           newTotalSeasonXp,
+          newBadges,
         });
       }
 
@@ -1128,12 +1121,15 @@ export default async function handler(req: any, res: any) {
           pendingWritingSubmits.length === 0 &&
           pendingWritingApprovals.length === 0
         ) {
+          // Reconcile runs on sign-in: a good moment to catch up on badges too.
+          const newBadges = await syncBadgesSafe(db, callerUid);
           return res.status(200).json({
             success: true,
             awarded: 0,
             reconciled: false,
             newTotalXp: currentXp,
             newTotalSeasonXp: currentSeasonXp,
+            newBadges,
           });
         }
 
@@ -1260,12 +1256,14 @@ export default async function handler(req: any, res: any) {
         const finalXp = currentXp + totalAwarded;
         const finalSeasonXp = currentSeasonXp + totalAwarded;
 
+        const newBadges = await syncBadgesSafe(db, callerUid);
         return res.status(200).json({
           success: true,
           awarded: totalAwarded,
           reconciled: true,
           newTotalXp: finalXp,
           newTotalSeasonXp: finalSeasonXp,
+          newBadges,
         });
       }
 

@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { GitHubProfileData } from '../types';
+import type { QuestId } from '../shared/questsConfig';
 
 export type XpEventType =
   | 'PROJECT_SUBMITTED'
@@ -263,7 +264,7 @@ async function postQuestCheck(body: Record<string, unknown>, forceRefreshToken =
   return { response, data };
 }
 
-export async function runQuestChecker(questId: 'quest_1_baby_steps' | 'quest_2_shell_basics') {
+export async function runQuestChecker(questId: QuestId) {
   if (!auth.currentUser) {
     throw new Error('Please sign in to run the Quest Checker.');
   }

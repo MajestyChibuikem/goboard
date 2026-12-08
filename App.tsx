@@ -13,6 +13,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { OfflineBanner } from './components/OfflineBanner';
 import { useAuth } from './contexts/AuthContext';
 import { useToast } from './components/Toast';
+import { BADGES, type BadgeId } from './shared/badges';
 import {
   subscribeToProjects,
   createProject,
@@ -25,7 +26,7 @@ import {
   subscribeToCampaignConfig,
   DEFAULT_CAMPAIGN_CONFIG,
 } from './services/firestoreService';
-import { Search, Plus, GraduationCap, Menu, X, Tag, Home, Zap, Layers, LogOut, User, Shield, Bitcoin, ShieldCheck, Cloud, Glasses, DollarSign, BookOpen, Coins, Sparkles, Compass } from 'lucide-react';
+import { Trophy, Search, Plus, GraduationCap, Menu, X, Tag, Home, Zap, Layers, LogOut, User, Shield, Bitcoin, ShieldCheck, Cloud, Glasses, DollarSign, BookOpen, Coins, Sparkles, Compass } from 'lucide-react';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -45,6 +46,22 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 const App: React.FC = () => {
   const { user, profile, loading: authLoading, signOut, refreshProfile } = useAuth();
   const { toast } = useToast();
+
+  // Toast when the server awards a new badge (badges arrive via the profile listener).
+  const seenBadgesRef = React.useRef<{ uid: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!profile) return;
+    const ids = new Set((profile.badges || []).map((b) => b.id));
+    const seen = seenBadgesRef.current;
+    if (seen && seen.uid === profile.uid) {
+      for (const id of ids) {
+        if (!seen.ids.has(id) && BADGES[id as BadgeId]) {
+          toast(`🏅 New badge: ${BADGES[id as BadgeId].name}! ${BADGES[id as BadgeId].description}`, 'success');
+        }
+      }
+    }
+    seenBadgesRef.current = { uid: profile.uid, ids };
+  }, [profile?.uid, profile?.badges, toast]);
   const navigate = useNavigate();
   const location = useLocation();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -66,7 +83,7 @@ const App: React.FC = () => {
   const [campaignHubInitialTab, setCampaignHubInitialTab] = useState<CampaignHubTab>('upload');
 
   // Determine current page from URL for sidebar highlighting
-  const currentPage = location.pathname === '/profile' ? 'profile' : location.pathname === '/admin' ? 'admin' : location.pathname.startsWith('/lit-club') || location.pathname.startsWith('/writing/') ? 'lit-club' : location.pathname.startsWith('/docs') ? 'docs' : 'home';
+  const currentPage = location.pathname === '/profile' ? 'profile' : location.pathname === '/admin' ? 'admin' : location.pathname.startsWith('/lit-club') || location.pathname.startsWith('/writing/') ? 'lit-club' : location.pathname.startsWith('/docs') ? 'docs' : location.pathname.startsWith('/leaderboard') ? 'leaderboard' : 'home';
 
   // Close open menus on navigation (ScrollRestoration handles scroll position preservation)
   useEffect(() => {
@@ -392,6 +409,18 @@ const App: React.FC = () => {
                 <BookOpen className="w-3.5 h-3.5" />
                 Docs
               </button>
+              <button
+                type="button"
+                onClick={() => navigate('/leaderboard')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  currentPage === 'leaderboard'
+                    ? 'text-neutral-900 dark:text-white bg-neutral-100 dark:bg-neutral-850 font-bold'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                Leaderboard
+              </button>
             </nav>
           </div>
 
@@ -628,6 +657,16 @@ const App: React.FC = () => {
                   }`}
                 >
                   <Compass className="w-4 h-4" /> Docs & Guides
+                </button>
+                <button
+                  onClick={() => { navigate('/leaderboard'); setIsMobileMenuOpen(false); }}
+                  className={`flex items-center gap-2.5 w-full text-left px-3.5 py-2.5 font-medium rounded-xl text-sm transition-colors ${
+                    currentPage === 'leaderboard'
+                      ? 'text-neutral-900 dark:text-white bg-neutral-100 dark:bg-neutral-800 font-semibold'
+                      : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Trophy className="w-4 h-4" /> Leaderboard
                 </button>
                 {campaignConfig.isActive && (
                   <button

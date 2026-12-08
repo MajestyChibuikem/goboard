@@ -40,6 +40,8 @@ import { ACTIVE_QUESTS } from '../shared/questsConfig';
 import { normalizeHandle } from '../shared/handles';
 import { HandlePicker, HandleStatus } from '../components/HandlePicker';
 import { Button } from '../components/Button';
+import { BadgeIcon } from '../components/BadgeIcon';
+import { BADGES, sortBadges, type AwardedBadge, type BadgeId } from '../shared/badges';
 import { useToast } from '../components/Toast';
 
 interface PublicProfile {
@@ -63,6 +65,7 @@ interface PublicProfile {
   accentColor: string;
   githubProfile: GitHubProfileData | null;
   completedQuests: string[];
+  badges: AwardedBadge[];
 }
 
 function toProfile(uid: string, d: any): PublicProfile {
@@ -88,6 +91,7 @@ function toProfile(uid: string, d: any): PublicProfile {
     accentColor: d.accentColor || '#1e3a8a',
     githubProfile: d.githubProfile || null,
     completedQuests: Array.isArray(d.completedQuests) ? d.completedQuests : [],
+    badges: Array.isArray(d.badges) ? d.badges : [],
   };
 }
 
@@ -436,6 +440,7 @@ const PublicProfilePage: React.FC = () => {
 
         {/* Side column */}
         <div className="space-y-6">
+          <BadgeShelf badges={profile.badges} showLocked={isOwn} />
           {quests.length > 0 && (
             <section className="print-card p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
               <h2 className="text-sm font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
@@ -507,6 +512,48 @@ const PublicProfilePage: React.FC = () => {
         </div>
       </div>
     </div>
+  );
+};
+
+const BadgeShelf: React.FC<{ badges: AwardedBadge[]; showLocked: boolean }> = ({ badges, showLocked }) => {
+  const earned = sortBadges(badges);
+  const earnedIds = new Set(earned.map((b) => b.id));
+  const locked = showLocked
+    ? (Object.keys(BADGES) as BadgeId[]).filter((id) => !earnedIds.has(id)).sort((a, b) => BADGES[b].weight - BADGES[a].weight)
+    : [];
+  if (earned.length === 0 && locked.length === 0) return null;
+  return (
+    <section className="print-card p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+      <h2 className="text-sm font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+        <Trophy className="w-4 h-4" /> Badges ({earned.length})
+      </h2>
+      {earned.length > 0 && (
+        <ul className="space-y-2.5">
+          {earned.map((b) => (
+            <li key={b.id} className="flex items-center gap-3">
+              <BadgeIcon id={b.id} size="md" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-neutral-900 dark:text-white">
+                  {BADGES[b.id].name}
+                  {b.note && <span className="font-normal text-neutral-500"> · {b.note}</span>}
+                </p>
+                <p className="text-xs text-neutral-500">{BADGES[b.id].description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {locked.length > 0 && (
+        <div className="no-print mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+          <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider mb-2">Still to earn</p>
+          <div className="flex flex-wrap gap-2">
+            {locked.map((id) => (
+              <BadgeIcon key={id} id={id} size="sm" muted />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   );
 };
 

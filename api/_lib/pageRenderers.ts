@@ -15,6 +15,7 @@ export interface ProfileData {
   rank?: string;
   githubUsername?: string | null;
   completedQuestTitles?: string[];
+  badgeNames?: string[];
 }
 
 export interface ProjectData {
@@ -114,6 +115,11 @@ ${
     ? `<h2>Writing (${writings.length})</h2><ul>${writings
         .map((w) => `<li><a href="${e(writingUrl(origin, w))}">${e(w.title || 'Untitled')}</a>${w.genre ? ` (${e(w.genre)})` : ''}</li>`)
         .join('')}</ul>`
+    : ''
+}
+${
+  profile.badgeNames?.length
+    ? `<h2>Badges</h2><ul>${profile.badgeNames.map((b) => `<li>${e(b)}</li>`).join('')}</ul>`
     : ''
 }
 ${
