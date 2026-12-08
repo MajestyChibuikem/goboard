@@ -1,6 +1,7 @@
 import { getQuestConfig, GOBOARD_REPO_FULL_NAME, GOBOARD_REPO_URL, type QuestId } from '../shared/questsConfig.js';
 import { XP_VALUES as XP_VALUES_STATIC } from './_lib/xpRules.js';
 import { syncBadgesSafe } from './_lib/badges.js';
+import { campaignFromData, campaignPhase, LEGACY_CAMPAIGN_ID } from '../shared/campaigns.js';
 import {
   normalizeFileContent,
   checkTwoLineScript,
@@ -491,11 +492,23 @@ export default async function handler(req: any, res: any) {
 
     // ── Action 2: Validate Campaign Submission Repo ──
     if (action === 'validate_campaign_repo') {
+      const campaignId = String(body.campaignId || LEGACY_CAMPAIGN_ID).trim();
+      const campaignSnap = await adminDb.collection('campaigns').doc(campaignId).get();
+      if (!campaignSnap.exists) {
+        return res.status(404).json({ success: false, error: 'That campaign no longer exists.' });
+      }
+      const campaign = campaignFromData(campaignSnap.id, campaignSnap.data() || {});
+      const isAdmin = userData.isAdmin === true;
+
+      if (!isAdmin && campaignPhase(campaign) !== 'open') {
+        return res.status(403).json({ success: false, error: `${campaign.title} is not taking entries right now.` });
+      }
+
       const userXp = Number(userData.xp) || 0;
-      if (userXp < 100 && !userData.isAdmin) {
+      if (userXp < campaign.minXp && !isAdmin) {
         return res.status(403).json({
           success: false,
-          error: `You need at least 100 XP to submit to the GoUni Prayer Book Redesign Campaign (current: ${userXp} XP).`,
+          error: `You need at least ${campaign.minXp} XP to enter ${campaign.title} (you have ${userXp} XP).`,
         });
       }
 
@@ -506,18 +519,21 @@ export default async function handler(req: any, res: any) {
       if (!parsed) {
         return res.status(400).json({
           success: false,
-          error: 'Please enter a valid public GitHub repository URL (e.g. https://github.com/username/gouni-prayer-book).',
+          error: 'Please enter a valid public GitHub repository URL (e.g. https://github.com/username/my-entry).',
         });
       }
 
-      const isValidPrototypeUrl =
-        /^https:\/\/(www\.)?figma\.com\/.+/i.test(figmaUrl) ||
-        /^https:\/\/(drive|docs)\.google\.com\/.+/i.test(figmaUrl);
-
-      if (!isValidPrototypeUrl) {
+      let linkOk = false;
+      try {
+        const u = new URL(figmaUrl);
+        linkOk = u.protocol === 'https:' && !!u.hostname;
+      } catch {
+        linkOk = false;
+      }
+      if (!linkOk) {
         return res.status(400).json({
           success: false,
-          error: 'Please enter a valid Figma link (https://www.figma.com/...) or accessible Google Drive link (https://drive.google.com/...).',
+          error: `Please enter a valid https link for your ${campaign.linkLabel}.`,
         });
       }
 
@@ -557,7 +573,9 @@ export default async function handler(req: any, res: any) {
         return res.status(400).json({
           success: false,
           error:
-            'Your GitHub repository must include a README.md containing your redesign pitch (at least 80 words) and your Figma or Google Drive link.',
+            campaign.minReadmeWords > 0
+              ? `Your GitHub repository must include a README.md with your pitch (at least ${campaign.minReadmeWords} words).`
+              : 'Your GitHub repository must include a README.md.',
         });
       }
 
@@ -565,10 +583,10 @@ export default async function handler(req: any, res: any) {
         .toString('utf-8')
         .trim();
       const words = readmeText.split(/\s+/).filter(Boolean);
-      if (words.length < 80) {
+      if (words.length < campaign.minReadmeWords) {
         return res.status(400).json({
           success: false,
-          error: `Your repository README.md pitch currently has ${words.length} words. Please write at least 80 words explaining the UX problems you solved in the GoUni Prayer Book redesign.`,
+          error: `Your README.md has ${words.length} words. Please write at least ${campaign.minReadmeWords} words explaining your entry.`,
           wordCount: words.length,
         });
       }

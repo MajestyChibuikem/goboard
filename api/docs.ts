@@ -1,3 +1,4 @@
+import { campaignFromData, campaignPhase, pickActiveCampaign, PUBLIC_CAMPAIGN_STATUSES } from '../shared/campaigns.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -81,24 +82,39 @@ const CANONICAL_QUESTS = [
   },
 ];
 
-const ACTIVE_CAMPAIGN = {
-  id: 'prayer_book_s1',
-  seasonNumber: 1,
-  title: 'Season 1: GoUni Prayer Book Redesign Campaign',
-  unlockThresholdXp: 100,
-  teamSizesAllowed: ['solo', 'duo'],
-  requirements: [
-    'Public GitHub repository with README.md pitch of at least 80 words',
-    'Figma prototype link or accessible Google Drive link',
-    'Minimum 4 core screens (Smart Home, Prayer Reader, Search/Bookmarks, Chapel/Chant)',
-  ],
-  rubric100Points: {
-    uxProblemSolvingAndNavigation: 35,
-    visualCraftTypographyAccessibility: 25,
-    figmaPrototypeAndReadmePitch: 20,
-    verifiedCommunityVotes: 20,
-  },
-};
+/** The featured campaign from the admin editor, in a compact public shape (null if none). */
+async function loadActiveCampaign() {
+  try {
+    const adminMod = await import('./_lib/admin.js');
+    if (!adminMod.hasServiceAccountCredentials()) return null;
+    const snap = await adminMod
+      .getAdminDb()
+      .collection('campaigns')
+      .where('status', 'in', PUBLIC_CAMPAIGN_STATUSES)
+      .get();
+    const active = pickActiveCampaign(snap.docs.map((d: any) => campaignFromData(d.id, d.data())));
+    if (!active) return null;
+    return {
+      id: active.id,
+      seasonNumber: active.season,
+      title: active.title,
+      tagline: active.tagline,
+      phase: campaignPhase(active),
+      opensAt: active.opensAt || null,
+      closesAt: active.closesAt || null,
+      winnersBy: active.judgingEndsAt || null,
+      unlockThresholdXp: active.minXp,
+      teamSizesAllowed: active.teamMode === 'solo' ? ['solo'] : ['solo', 'duo'],
+      readmeMinWords: active.minReadmeWords,
+      rubric: active.rubric,
+      rewards: active.rewards,
+      brief: active.briefMarkdown,
+    };
+  } catch (err: any) {
+    console.error('[docs] campaign lookup failed:', err?.message || err);
+    return null;
+  }
+}
 
 export default async function handler(req: any, res: any) {
   // Global CORS headers for AI agents and LLM crawlers
@@ -171,13 +187,14 @@ export default async function handler(req: any, res: any) {
     ranks: CANONICAL_RANKS,
     xpRules: CANONICAL_XP,
     quests: CANONICAL_QUESTS,
-    activeCampaign: ACTIVE_CAMPAIGN,
+    activeCampaign: await loadActiveCampaign(),
     endpoints: [
       { path: '/api/docs', method: 'GET', description: 'Machine-readable documentation (JSON or Markdown)' },
       { path: '/api/xp-event', method: 'POST', description: 'Server-authoritative idempotent XP event reporter' },
       { path: '/api/quest-check', method: 'POST', description: 'Automated GitHub test grader for Genesis Quests' },
       { path: '/api/insight', method: 'POST', description: 'Google Gemini 2.5 Flash architectural project analyzer' },
       { path: '/api/project-availability', method: 'POST', description: 'Unique project title and slug validation' },
+      { path: '/api/track', method: 'POST', description: 'First-party, anonymous visit counter for /stats (daily totals only)' },
     ],
   });
 }

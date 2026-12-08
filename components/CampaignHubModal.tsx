@@ -14,6 +14,14 @@ import { CampaignHubTab } from './CampaignBanner';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './Toast';
 import {
+  campaignPhase,
+  canVoteInCampaign,
+  rubricTotal,
+  type Campaign,
+} from '../shared/campaigns';
+import { CampaignCountdown, PHASE_LABEL, useNow } from './CampaignCountdown';
+import { SimpleMarkdown } from './SimpleMarkdown';
+import {
   submitCampaignDesign,
   subscribeToCampaignSubmissions,
   toggleCampaignSubmissionVote,
@@ -58,6 +66,8 @@ const MODAL_ANIM_MS = 180;
 interface CampaignHubModalProps {
   initialTab?: CampaignHubTab;
   campaignConfig: CampaignConfig;
+  /** The featured campaign, or null when none is published. */
+  campaign: Campaign | null;
   onClose: () => void;
   onOpenPaydaySetup: () => void;
   onRequireAuth: () => void;
@@ -69,6 +79,7 @@ interface CampaignHubModalProps {
 
 export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   initialTab = 'quests',
+  campaign,
   onClose,
   onRequireAuth,
   onOpenSubmitModal,
@@ -120,17 +131,22 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   useEffect(() => {
     let unsub: (() => void) | null = null;
     const timer = setTimeout(() => {
+      if (!campaign) {
+        setSubmissions([]);
+        return;
+      }
       unsub = subscribeToCampaignSubmissions(
         (items) => setSubmissions(items),
         'approved_or_winner',
-        user?.uid
+        user?.uid,
+        campaign.id
       );
     }, MODAL_ANIM_MS);
     return () => {
       clearTimeout(timer);
       unsub?.();
     };
-  }, [user?.uid]);
+  }, [user?.uid, campaign?.id]);
 
   const reduceMotion = useReducedMotion();
 
@@ -149,10 +165,17 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   const isQuest1Done = completedQuests.includes('quest_1_baby_steps');
   const isQuest2Done = completedQuests.includes('quest_2_shell_basics');
 
+  const now = useNow(30_000);
+  const phase = campaign ? campaignPhase(campaign, now) : null;
+  const votingOpen = campaign ? canVoteInCampaign(campaign, now) : false;
+  const minXp = campaign?.minXp ?? 100;
+  const seasonLabel = `Season ${campaign?.season ?? 1}`;
+
   const userXp = profile?.xp || 0;
-  const hasRequiredXp = userXp >= 100;
+  const hasRequiredXp = userXp >= minXp;
   const isCampaignUnlocked = hasRequiredXp || (Boolean(profile?.isAdmin) && adminPreviewUnlocked);
-  const campaignXpPercent = Math.min(100, Math.round((userXp / 100) * 100));
+  const campaignXpPercent = minXp > 0 ? Math.min(100, Math.round((userXp / minXp) * 100)) : 100;
+  const winners = submissions.filter((x) => x.status === 'winner');
 
   const handleConnectGitHub = async () => {
     if (!user) {
@@ -234,14 +257,15 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   const handleValidateRepo = async () => {
     setFormError(null);
     setRepoValidationInfo(null);
+    if (!campaign) return;
     if (!repoUrl.trim() || !figmaUrl.trim()) {
-      setFormError('Please enter both your GitHub repository URL and your Figma or Google Drive link first.');
+      setFormError(`Please enter both your GitHub repository URL and your ${campaign.linkLabel} first.`);
       return;
     }
 
     setValidatingRepo(true);
     try {
-      const res = await validateCampaignRepo(repoUrl.trim(), figmaUrl.trim());
+      const res = await validateCampaignRepo(campaign.id, repoUrl.trim(), figmaUrl.trim());
       setRepoValidationInfo({
         valid: res.valid,
         wordCount: res.wordCount,
@@ -262,9 +286,14 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
       return;
     }
     setFormError(null);
+    if (!campaign) return;
 
+    if (phase !== 'open' && !profile.isAdmin) {
+      setFormError(`${campaign.title} is not taking entries right now.`);
+      return;
+    }
     if (!isCampaignUnlocked) {
-      setFormError('You need at least 100 XP to submit to the GoUni Prayer Book Redesign Campaign.');
+      setFormError(`You need at least ${minXp} XP to enter ${campaign.title}.`);
       return;
     }
 
@@ -273,7 +302,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
       return;
     }
     if (!figmaUrl.trim()) {
-      setFormError('Please enter your Figma prototype or Google Drive design link.');
+      setFormError(`Please enter your ${campaign.linkLabel}.`);
       return;
     }
     if (!pitchSummary.trim() || pitchSummary.trim().length < 30) {
@@ -288,7 +317,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
     setSubmittingDesign(true);
     try {
       // Ensure repo + README pitch passes server validation
-      const validation = await validateCampaignRepo(repoUrl.trim(), figmaUrl.trim());
+      const validation = await validateCampaignRepo(campaign.id, repoUrl.trim(), figmaUrl.trim());
       setRepoValidationInfo({
         valid: validation.valid,
         wordCount: validation.wordCount,
@@ -296,6 +325,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
       });
 
       await submitCampaignDesign({
+        campaign,
         authorUid: user.uid,
         displayName: profile.displayName || user.displayName || 'Student',
         authorPhotoURL: profile.photoURL || user.photoURL || null,
@@ -306,7 +336,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
         pitchSummary: pitchSummary.trim(),
       });
 
-      toast('Redesign submitted! Campus admins will review it shortly.', 'success');
+      toast('Entry submitted! Admins will review it shortly.', 'success');
       setRepoUrl('');
       setFigmaUrl('');
       setPitchSummary('');
@@ -314,7 +344,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
       setRepoValidationInfo(null);
       setActiveTab('submissions');
     } catch (err: any) {
-      setFormError(err?.message || 'Failed to submit redesign.');
+      setFormError(err?.message || 'Failed to submit your entry.');
     } finally {
       setSubmittingDesign(false);
     }
@@ -343,13 +373,13 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
       </div>
       <div className="space-y-1.5">
         <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
-          Season 01 · Campaign
+          {seasonLabel} · Campaign
         </div>
         <h3 className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-          Unlocks at 100 XP
+          Unlocks at {minXp} XP
         </h3>
         <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
-          Reach <strong>100 XP</strong> to unlock the Season 1 Campaign brief, requirements, and submission portal.
+          Reach <strong>{minXp} XP</strong> to unlock the campaign brief, requirements and entry form.
         </p>
       </div>
 
@@ -358,7 +388,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
         <div className="flex items-center justify-between text-xs font-semibold">
           <span className="text-neutral-600 dark:text-neutral-400">Qualification Progress</span>
           <span className="font-mono text-neutral-900 dark:text-white tabular-nums">
-            {userXp} / 100 XP ({campaignXpPercent}%)
+            {userXp} / {minXp} XP ({campaignXpPercent}%)
           </span>
         </div>
         <div className="w-full h-2 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden">
@@ -438,16 +468,18 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-                  Season 1 · Quests &amp; Campaign
+                  {seasonLabel} · Quests &amp; Campaign
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
                   {userXp} XP
                 </span>
               </div>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                {isCampaignUnlocked
-                  ? 'GoQuests auto-grader and The GoUni Prayer Book Campaign'
-                  : 'Complete technical quests to reach 100 XP and unlock the Season 1 Campaign'}
+                {!campaign
+                  ? 'GoQuests auto-grader. No campaign is running right now.'
+                  : isCampaignUnlocked
+                  ? `GoQuests auto-grader and ${campaign.title}`
+                  : `Complete technical quests to reach ${minXp} XP and unlock the campaign`}
               </p>
             </div>
           </div>
@@ -825,100 +857,156 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
           )}
 
           {/* ─────────────────────────────────────────────────────────────────
-              TAB 2: PRAYER BOOK DESIGN BRIEF & 100-POINT RUBRIC
+              CAMPAIGN TABS: brief, entry form and showcase
              ───────────────────────────────────────────────────────────────── */}
-          {activeTab === 'tracker' && (
+          {activeTab !== 'quests' && !campaign && (
+            <div className="p-10 text-center rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 space-y-2 max-w-xl mx-auto">
+              <Trophy className="w-8 h-8 text-neutral-400 mx-auto" />
+              <div className="text-sm font-bold text-neutral-800 dark:text-neutral-200">No campaign running right now</div>
+              <p className="text-xs text-neutral-500">
+                Keep earning XP with quests. The next campaign will show up here as soon as it's announced.
+              </p>
+            </div>
+          )}
+
+          {activeTab === 'tracker' && campaign && (
             <div>
               {!isCampaignUnlocked ? (
                 renderLockedCampaignVault()
               ) : (
                 <div className="space-y-6">
                   <div className="p-6 rounded-2xl bg-gradient-to-br from-neutral-900 via-neutral-900 to-neutral-950 text-white border border-neutral-800 space-y-3">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">
-                      <Unlock className="w-3.5 h-3.5" /> 100 XP Vault Declassified • 3-Week Design Sprint
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">
+                        <Unlock className="w-3.5 h-3.5" /> {seasonLabel} · {phase ? PHASE_LABEL[phase] : ''}
+                      </span>
+                      <CampaignCountdown campaign={campaign} className="text-xs font-semibold text-neutral-300" />
                     </div>
-                    <h3 className="text-2xl font-extrabold">
-                      Target App: The GoUni Prayer Book
-                    </h3>
-                    <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                      Every student at Godfrey Okoye University uses the GoUni Prayer Book for daily Angelus, morning/night prayers, campus Mass responses, and hymns. Your challenge is to redesign it into a calm, legible, offline-first mobile experience that students genuinely love opening every day.
-                    </p>
+                    <h3 className="text-2xl font-extrabold">{campaign.title}</h3>
+                    {campaign.tagline && (
+                      <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">{campaign.tagline}</p>
+                    )}
                   </div>
 
-                  {/* Core Screens Required */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-3">
-                      <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
-                        <Palette className="w-4 h-4 text-amber-500" />
-                        Required Screens & Flows (Min 4 Screens)
-                      </h4>
-                      <ul className="space-y-2 text-xs text-neutral-600 dark:text-neutral-400">
-                        <li>• <strong>1. Smart Home / Daily Routine:</strong> Quick-launch card based on time of day (Morning Prayer, 12pm Angelus, Night Prayer).</li>
-                        <li>• <strong>2. Distraction-Free Prayer Reader:</strong> High-contrast typography, font-size controls, dark/chalice mode, and response highlighting (Leader vs. All).</li>
-                        <li>• <strong>3. Instant Search & Bookmarks:</strong> Fast filtering across prayers, novenas, hymns, and Order of Mass.</li>
-                        <li>• <strong>4. Campus Chapel & Audio/Chant Mode:</strong> Optional liturgical calendar or audio accompaniment view.</li>
-                      </ul>
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                    <div className="md:col-span-3 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                      {campaign.briefMarkdown.trim() ? (
+                        <SimpleMarkdown source={campaign.briefMarkdown} />
+                      ) : (
+                        <p className="text-sm text-neutral-500">The full brief is coming soon.</p>
+                      )}
                     </div>
 
-                    <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-3">
-                      <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
-                        <Award className="w-4 h-4 text-emerald-500" />
-                        100-Point Judging Rubric (No Bonus for Code)
-                      </h4>
-                      <div className="space-y-2 text-xs">
-                        <div className="flex justify-between p-2 rounded-lg bg-neutral-50 dark:bg-neutral-950">
-                          <span className="font-semibold">1. UX Problem Solving & Navigation</span>
-                          <span className="font-extrabold text-amber-600">35 pts</span>
+                    <div className="md:col-span-2 space-y-4">
+                      {campaign.rubric.length > 0 && (
+                        <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-3">
+                          <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
+                            <Award className="w-4 h-4 text-emerald-500" />
+                            {rubricTotal(campaign.rubric)}-Point Judging Rubric
+                          </h4>
+                          <div className="space-y-2 text-xs">
+                            {campaign.rubric.map((r, i) => (
+                              <div key={i} className="flex justify-between gap-3 p-2 rounded-lg bg-neutral-50 dark:bg-neutral-950">
+                                <span className="font-semibold">{r.label}</span>
+                                <span className="font-extrabold text-amber-600 shrink-0">{r.points} pts</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                        <div className="flex justify-between p-2 rounded-lg bg-neutral-50 dark:bg-neutral-950">
-                          <span className="font-semibold">2. Visual Craft, Typography & Accessibility</span>
-                          <span className="font-extrabold text-amber-600">25 pts</span>
+                      )}
+
+                      {campaign.rewards.length > 0 && (
+                        <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-3">
+                          <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
+                            <Trophy className="w-4 h-4 text-amber-500" />
+                            Rewards
+                          </h4>
+                          <ul className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                            {campaign.rewards.map((r, i) => (
+                              <li key={i}>• {r}</li>
+                            ))}
+                          </ul>
                         </div>
-                        <div className="flex justify-between p-2 rounded-lg bg-neutral-50 dark:bg-neutral-950">
-                          <span className="font-semibold">3. Figma Prototype & README Pitch Clarity</span>
-                          <span className="font-extrabold text-amber-600">20 pts</span>
-                        </div>
-                        <div className="flex justify-between p-2 rounded-lg bg-neutral-50 dark:bg-neutral-950">
-                          <span className="font-semibold">4. Verified Student Community Votes</span>
-                          <span className="font-extrabold text-amber-600">20 pts</span>
-                        </div>
+                      )}
+
+                      <div className="p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 text-xs text-neutral-600 dark:text-neutral-400 space-y-1">
+                        <div className="flex items-center gap-2"><Users className="w-3.5 h-3.5" /> {campaign.teamMode === 'solo' ? 'Solo entries only' : 'Enter solo or as a duo'}</div>
+                        {campaign.opensAt && <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5" /> Opens {new Date(campaign.opensAt).toLocaleString()}</div>}
+                        {campaign.closesAt && <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5" /> Closes {new Date(campaign.closesAt).toLocaleString()}</div>}
+                        {campaign.judgingEndsAt && <div className="flex items-center gap-2"><Trophy className="w-3.5 h-3.5" /> Winners by {new Date(campaign.judgingEndsAt).toLocaleDateString()}</div>}
                       </div>
-                      <p className="text-[11px] text-neutral-500">
-                        Note: Whether your GitHub repo contains only your <code className="font-mono">README.md</code> pitch + Figma link or frontend code, all entries are judged strictly on the 100-point UI/UX rubric above.
-                      </p>
                     </div>
                   </div>
 
                   <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('upload')}
-                      className="px-5 py-2.5 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
-                    >
-                      Proceed to Submission Form <ArrowRight className="w-4 h-4" />
-                    </button>
+                    {phase === 'open' ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('upload')}
+                        className="px-5 py-2.5 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        Proceed to Entry Form <ArrowRight className="w-4 h-4" />
+                      </button>
+                    ) : phase === 'closed' ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('submissions')}
+                        className="px-5 py-2.5 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        Ended. See winners <ArrowRight className="w-4 h-4" />
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* ─────────────────────────────────────────────────────────────────
-              TAB 3: SUBMIT REDESIGN FORM
-             ───────────────────────────────────────────────────────────────── */}
-          {activeTab === 'upload' && (
+          {activeTab === 'upload' && campaign && (
             <div>
               {!isCampaignUnlocked ? (
                 renderLockedCampaignVault()
+              ) : phase !== 'open' && !profile?.isAdmin ? (
+                <div className="p-8 text-center rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 space-y-3 max-w-xl mx-auto">
+                  <Lock className="w-6 h-6 text-neutral-400 mx-auto" />
+                  <div className="text-sm font-bold text-neutral-900 dark:text-white">
+                    {phase === 'upcoming'
+                      ? 'Entries are not open yet'
+                      : phase === 'judging'
+                      ? 'Entries are closed. Judging is underway.'
+                      : 'This campaign has ended'}
+                  </div>
+                  <CampaignCountdown campaign={campaign} className="text-xs text-neutral-500 justify-center" />
+                  {phase === 'closed' && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('submissions')}
+                        className="mt-1 px-4 py-2 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-950 font-semibold text-xs cursor-pointer"
+                      >
+                        See winners
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <form onSubmit={handleSubmitCampaignDesign} className="space-y-5 max-w-2xl mx-auto">
                   <div>
-                    <h3 className="text-lg font-extrabold text-neutral-900 dark:text-white">
-                      Submit Your GoUni Prayer Book Redesign
-                    </h3>
+                    <h3 className="text-lg font-extrabold text-neutral-900 dark:text-white">Enter {campaign.title}</h3>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Create a public GitHub repository containing your written pitch (at least 80 words in <code className="font-mono">README.md</code>) and your Figma prototype link.
+                      Create a public GitHub repository
+                      {campaign.minReadmeWords > 0 ? (
+                        <>
+                          {' '}with your written pitch (at least {campaign.minReadmeWords} words in <code className="font-mono">README.md</code>)
+                        </>
+                      ) : null}{' '}
+                      and add your {campaign.linkLabel}.
                     </p>
+                    {phase !== 'open' && profile?.isAdmin && (
+                      <p className="mt-2 text-[11px] font-semibold text-amber-600">
+                        Admin: this campaign is not open ({phase ? PHASE_LABEL[phase] : ''}). Students can't submit right now.
+                      </p>
+                    )}
                   </div>
 
                   {formError && (
@@ -928,38 +1016,39 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                     </div>
                   )}
 
-                  {/* Solo vs Duo */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setTeamSize('solo')}
-                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        teamSize === 'solo'
-                          ? 'border-neutral-900 dark:border-white bg-neutral-900/5 dark:bg-white/10'
-                          : 'border-neutral-200 dark:border-neutral-800'
-                      }`}
-                    >
-                      <div className="text-xs font-extrabold text-neutral-900 dark:text-white">Solo Designer</div>
-                      <div className="text-[11px] text-neutral-500">Competing individually (1 member)</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTeamSize('duo')}
-                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        teamSize === 'duo'
-                          ? 'border-neutral-900 dark:border-white bg-neutral-900/5 dark:bg-white/10'
-                          : 'border-neutral-200 dark:border-neutral-800'
-                      }`}
-                    >
-                      <div className="text-xs font-extrabold text-neutral-900 dark:text-white">Duo Team (Max 2)</div>
-                      <div className="text-[11px] text-neutral-500">Collaborate with 1 campus partner</div>
-                    </button>
-                  </div>
+                  {campaign.teamMode === 'solo_or_duo' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setTeamSize('solo')}
+                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          teamSize === 'solo'
+                            ? 'border-neutral-900 dark:border-white bg-neutral-900/5 dark:bg-white/10'
+                            : 'border-neutral-200 dark:border-neutral-800'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-neutral-900 dark:text-white">Solo</div>
+                        <div className="text-[11px] text-neutral-500">Competing on your own</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTeamSize('duo')}
+                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          teamSize === 'duo'
+                            ? 'border-neutral-900 dark:border-white bg-neutral-900/5 dark:bg-white/10'
+                            : 'border-neutral-200 dark:border-neutral-800'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-neutral-900 dark:text-white">Duo (max 2)</div>
+                        <div className="text-[11px] text-neutral-500">With one campus partner</div>
+                      </button>
+                    </div>
+                  )}
 
-                  {teamSize === 'duo' && (
+                  {campaign.teamMode === 'solo_or_duo' && teamSize === 'duo' && (
                     <div>
                       <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                        Partner’s GitHub @username or GoBoard Display Name
+                        Partner’s GitHub @username or GoBoard display name
                       </label>
                       <input
                         type="text"
@@ -974,7 +1063,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                        Public GitHub Repository URL (with README Pitch)
+                        Public GitHub repository URL
                       </label>
                       <input
                         type="url"
@@ -983,13 +1072,13 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                           setRepoUrl(e.target.value);
                           setRepoValidationInfo(null);
                         }}
-                        placeholder="https://github.com/username/gouni-prayer-book"
+                        placeholder="https://github.com/username/my-entry"
                         className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                        Figma Prototype or Google Drive Design Link
+                        {campaign.linkLabel.charAt(0).toUpperCase() + campaign.linkLabel.slice(1)}
                       </label>
                       <input
                         type="url"
@@ -998,7 +1087,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                           setFigmaUrl(e.target.value);
                           setRepoValidationInfo(null);
                         }}
-                        placeholder="https://www.figma.com/file/... or https://drive.google.com/..."
+                        placeholder="https://..."
                         className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
                       />
                     </div>
@@ -1011,7 +1100,10 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                           ✓ Verified {repoValidationInfo.repoFullName} ({repoValidationInfo.wordCount} words in README.md)
                         </span>
                       ) : (
-                        <span>Pre-verify that your GitHub repo is public and has an 80+ word README pitch.</span>
+                        <span>
+                          Check that your repo is public
+                          {campaign.minReadmeWords > 0 ? ` and has a ${campaign.minReadmeWords}+ word README` : ''}.
+                        </span>
                       )}
                     </div>
                     <button
@@ -1026,26 +1118,23 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
 
                   <div>
                     <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                      Short Showcase Summary (2–3 sentences on what you improved)
+                      Short showcase summary (2–3 sentences)
                     </label>
                     <textarea
                       rows={3}
                       value={pitchSummary}
                       onChange={(e) => setPitchSummary(e.target.value)}
-                      placeholder="Explain how your redesign improves readability, daily Angelus access, and offline navigation..."
+                      placeholder="What did you build or improve, and why does it matter?"
                       className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
                     />
                   </div>
 
-                  {/* Notice about screenshots staying on GitHub/Figma */}
                   <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-400 flex items-start gap-3">
                     <Github className="w-5 h-5 text-neutral-500 shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-neutral-800 dark:text-neutral-200 mb-0.5">
-                        No image upload needed on GoBoard
-                      </div>
+                      <div className="font-semibold text-neutral-800 dark:text-neutral-200 mb-0.5">No image upload needed on GoBoard</div>
                       <p className="leading-relaxed">
-                        Include your UI mockups, before/after comparisons, and design rationale directly in your public GitHub repository&apos;s <code className="font-mono font-bold">README.md</code>, Figma, or Google Drive folder. Everything stays lightweight on the platform!
+                        Put screenshots, mockups and your rationale in your repository&apos;s <code className="font-mono font-bold">README.md</code> or behind your link.
                       </p>
                     </div>
                   </div>
@@ -1058,12 +1147,12 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                     {submittingDesign ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Validating & Submitting Redesign...
+                        Checking and submitting...
                       </>
                     ) : (
                       <>
                         <Sparkles className="w-4 h-4" />
-                        Submit GoUni Prayer Book Redesign
+                        Submit Entry
                       </>
                     )}
                   </button>
@@ -1072,136 +1161,135 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
             </div>
           )}
 
-          {/* ─────────────────────────────────────────────────────────────────
-              TAB 4: SUBMISSIONS SHOWCASE
-             ───────────────────────────────────────────────────────────────── */}
-          {activeTab === 'submissions' && (
+          {activeTab === 'submissions' && campaign && (
             <div>
               {!isCampaignUnlocked ? (
                 renderLockedCampaignVault()
               ) : (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-base sm:text-lg font-extrabold text-neutral-900 dark:text-white">
-                        GoUni Prayer Book Redesign Showcase
+                        {phase === 'closed' ? `${campaign.title}: Results` : `${campaign.title} Showcase`}
                       </h3>
                       <p className="text-xs text-neutral-500">
-                        Upvote your favorite student UI/UX redesigns (counts for 20% of the final score).
+                        {votingOpen
+                          ? 'Upvote your favourite entries. Voting closes when entries close.'
+                          : phase === 'judging'
+                          ? 'Voting is closed while the entries are judged.'
+                          : phase === 'closed'
+                          ? 'This campaign has ended. Congratulations to the winners!'
+                          : 'Voting opens when the campaign does.'}
                       </p>
                     </div>
+                    <CampaignCountdown campaign={campaign} className="text-xs font-semibold text-neutral-600 dark:text-neutral-400" />
                   </div>
 
-              {submissions.length === 0 ? (
-                <div className="p-10 text-center rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 space-y-2">
-                  <Palette className="w-8 h-8 text-neutral-400 mx-auto" />
-                  <div className="text-sm font-bold text-neutral-800 dark:text-neutral-200">
-                    No redesigns in the showcase yet
-                  </div>
-                  <p className="text-xs text-neutral-500">
-                    Unlock 100 XP via GoQuests and be the first to submit your GoUni Prayer Book redesign!
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {submissions.map((sub) => {
-                    const hasVoted = user ? (sub.votedUserIds || []).includes(user.uid) : false;
-                    return (
-                      <div
-                        key={sub.id}
-                        className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 overflow-hidden flex flex-col justify-between shadow-xs"
-                      >
-                        <div>
-                          {sub.screenshots?.[0] ? (
-                            <div className="h-44 bg-neutral-100 dark:bg-neutral-800 relative overflow-hidden">
-                              <img
-                                src={sub.screenshots[0]}
-                                alt={sub.displayName}
-                                className="w-full h-full object-cover"
-                              />
-                              <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-black/75 text-white backdrop-blur-xs">
-                                  {sub.teamSize === 'duo'
-                                    ? `Duo • +@${sub.partnerUsername}`
-                                    : 'Solo Entry'}
+                  {phase === 'closed' && winners.length > 0 && (
+                    <div className="p-4 rounded-2xl border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/60">
+                      <div className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-1.5 flex items-center gap-1.5">
+                        <Trophy className="w-3.5 h-3.5" /> {winners.length === 1 ? 'Winner' : 'Winners'}
+                      </div>
+                      <div className="text-sm font-semibold text-neutral-900 dark:text-white">
+                        {winners
+                          .map((w) => (w.teamSize === 'duo' && w.partnerUsername ? `${w.displayName} & @${w.partnerUsername}` : w.displayName))
+                          .join(' · ')}
+                      </div>
+                    </div>
+                  )}
+
+                  {submissions.length === 0 ? (
+                    <div className="p-10 text-center rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 space-y-2">
+                      <Palette className="w-8 h-8 text-neutral-400 mx-auto" />
+                      <div className="text-sm font-bold text-neutral-800 dark:text-neutral-200">No entries in the showcase yet</div>
+                      <p className="text-xs text-neutral-500">
+                        {phase === 'open' ? 'Approved entries appear here. Be the first!' : 'Approved entries will appear here.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {submissions.map((sub) => {
+                        const hasVoted = user ? (sub.votedUserIds || []).includes(user.uid) : false;
+                        const teamLabel = sub.teamSize === 'duo' ? `Duo • +@${sub.partnerUsername}` : 'Solo Entry';
+                        return (
+                          <div
+                            key={sub.id}
+                            className={`rounded-2xl border bg-white dark:bg-neutral-900 overflow-hidden flex flex-col justify-between shadow-xs ${
+                              sub.status === 'winner' ? 'border-amber-400' : 'border-neutral-200 dark:border-neutral-800'
+                            }`}
+                          >
+                            <div>
+                              <div className="px-4 pt-4 pb-1 flex items-center justify-between gap-2">
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                  {teamLabel}
                                 </span>
-                                {sub.status !== 'approved' && (
+                                {sub.status === 'winner' ? (
+                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400 text-neutral-950 inline-flex items-center gap-1">
+                                    <Trophy className="w-3 h-3" /> Winner
+                                  </span>
+                                ) : sub.status !== 'approved' ? (
                                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500 text-neutral-950">
                                     {sub.status}
                                   </span>
-                                )}
+                                ) : null}
+                              </div>
+
+                              <div className="p-4 space-y-2">
+                                <div className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                                  {sub.displayName}
+                                  {sub.teamSize === 'duo' && sub.partnerUsername ? ` & @${sub.partnerUsername}` : ''}
+                                </div>
+                                <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-3">{sub.pitchSummary}</p>
                               </div>
                             </div>
-                          ) : (
-                            <div className="px-4 pt-4 pb-1 flex items-center justify-between">
-                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-                                {sub.teamSize === 'duo'
-                                  ? `Duo • +@${sub.partnerUsername}`
-                                  : 'Solo Entry'}
-                              </span>
-                              {sub.status !== 'approved' && (
-                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500 text-neutral-950">
-                                  {sub.status}
-                                </span>
-                              )}
+
+                            <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <a
+                                  href={sub.figmaUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-xs font-bold flex items-center gap-1"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  {sub.figmaUrl?.includes('figma.com')
+                                    ? 'Figma'
+                                    : sub.figmaUrl?.includes('drive.google.com') || sub.figmaUrl?.includes('docs.google.com')
+                                    ? 'Google Drive'
+                                    : 'Link'}
+                                </a>
+                                <a
+                                  href={sub.repoUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-xs font-bold flex items-center gap-1"
+                                >
+                                  <Github className="w-3.5 h-3.5" /> Repo
+                                </a>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!votingOpen || votingId === sub.id || sub.status === 'pending'}
+                                title={votingOpen ? undefined : 'Voting is closed'}
+                                onClick={() => handleVoteSubmission(sub.id)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all disabled:cursor-not-allowed ${
+                                  votingOpen ? 'cursor-pointer' : 'opacity-70'
+                                } ${
+                                  hasVoted
+                                    ? 'bg-amber-500 text-neutral-950'
+                                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                                }`}
+                              >
+                                <Heart className={`w-3.5 h-3.5 ${hasVoted ? 'fill-current' : ''}`} />
+                                {sub.likes}
+                              </button>
                             </div>
-                          )}
-
-                          <div className="p-4 space-y-2">
-                            <div className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                              {sub.displayName}
-                              {sub.teamSize === 'duo' && sub.partnerUsername
-                                ? ` & @${sub.partnerUsername}`
-                                : ''}
-                            </div>
-                            <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-3">
-                              {sub.pitchSummary}
-                            </p>
                           </div>
-                        </div>
-
-                        <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <a
-                              href={sub.figmaUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2.5 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-xs font-bold flex items-center gap-1"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              {sub.figmaUrl?.includes('drive.google.com') || sub.figmaUrl?.includes('docs.google.com')
-                                ? 'Google Drive'
-                                : 'Figma'}
-                            </a>
-                            <a
-                              href={sub.repoUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2.5 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-xs font-bold flex items-center gap-1"
-                            >
-                              <Github className="w-3.5 h-3.5" /> Pitch Repo
-                            </a>
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={votingId === sub.id || sub.status === 'pending'}
-                            onClick={() => handleVoteSubmission(sub.id)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                              hasVoted
-                                ? 'bg-amber-500 text-neutral-950'
-                                : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
-                            }`}
-                          >
-                            <Heart className={`w-3.5 h-3.5 ${hasVoted ? 'fill-current' : ''}`} />
-                            {sub.likes}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -85,6 +85,8 @@ interface AdminQueueProps {
   onProjectClick: (project: Project) => void;
 }
 
+import { CampaignEditor } from './admin/CampaignEditor';
+
 type AdminTab =
   | 'analytics'
   | 'design-campaign'
@@ -144,6 +146,8 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   const [campaignProcessingId, setCampaignProcessingId] = useState<string | null>(null);
   const [campaignRejectId, setCampaignRejectId] = useState<string | null>(null);
   const [campaignRejectReason, setCampaignRejectReason] = useState('');
+  // Which campaign's entries to list (follows the editor's selection; null = all).
+  const [entriesCampaignId, setEntriesCampaignId] = useState<string | null>(null);
 
   // ── Projects queue state ──
   const [pendingProjects, setPendingProjects] = useState<Project[]>([]);
@@ -803,6 +807,10 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
     }
   };
 
+  const visibleCampaignSubmissions = entriesCampaignId
+    ? campaignSubmissions.filter((s) => s.campaignId === entriesCampaignId)
+    : campaignSubmissions;
+
   const pendingCampaignCount = campaignSubmissions.filter(
     (s) => s.status === 'pending'
   ).length;
@@ -890,7 +898,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
           }`}
         >
           <Trophy className="w-3.5 h-3.5" />
-          Prayer Book Campaign
+          Campaigns
           {pendingCampaignCount > 0 && (
             <span
               className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1754,19 +1762,36 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
          ===================================================================== */}
       {activeTab === 'design-campaign' && (
         <div className="space-y-4">
-          {campaignSubmissions.length === 0 ? (
+          <CampaignEditor onSelect={setEntriesCampaignId} />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
+              Entries{entriesCampaignId ? ` for ${entriesCampaignId}` : ' (all campaigns)'}
+            </h3>
+            {entriesCampaignId && (
+              <button
+                type="button"
+                onClick={() => setEntriesCampaignId(null)}
+                className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+              >
+                Show all campaigns
+              </button>
+            )}
+          </div>
+
+          {visibleCampaignSubmissions.length === 0 ? (
             <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-10 text-center space-y-2">
               <Trophy className="w-8 h-8 text-amber-500 mx-auto" />
               <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
-                No GoUni Prayer Book Redesign Submissions Yet
+                No entries yet
               </h3>
               <p className="text-xs text-neutral-500">
-                Entries submitted by qualified (100+ XP) students will appear here for review.
+                Entries from students who meet the campaign's XP requirement will appear here for review.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {campaignSubmissions.map((sub) => (
+              {visibleCampaignSubmissions.map((sub) => (
                 <div
                   key={sub.id}
                   className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 flex flex-col justify-between gap-4 shadow-xs"
@@ -1781,7 +1806,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
                             : ''}
                         </div>
                         <div className="text-[11px] text-neutral-400">
-                          {sub.teamSize === 'duo' ? 'Duo Team' : 'Solo Entry'} • {formatDate(sub.createdAt)} • {sub.likes} votes
+                          {sub.teamSize === 'duo' ? 'Duo Team' : 'Solo Entry'} • {formatDate(sub.createdAt)} • {sub.likes} votes{!entriesCampaignId ? ` • ${sub.campaignId}` : ''}
                         </div>
                       </div>
                       <span
@@ -1812,7 +1837,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
                             onClick={() => {
                               setLightboxImages(sub.screenshots);
                               setLightboxIndex(idx);
-                              setLightboxCaption(`${sub.displayName} — GoUni Prayer Book Redesign`);
+                              setLightboxCaption(`${sub.displayName} — ${sub.campaignId}`);
                             }}
                             className="w-20 h-16 rounded-lg overflow-hidden border border-neutral-200 dark:border-neutral-700 shrink-0 cursor-pointer"
                           >

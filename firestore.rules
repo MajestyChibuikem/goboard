@@ -483,6 +483,56 @@ service cloud.firestore {
 
     // ── Campaign Submissions (Season 1) ──
 
+    // ── Campaigns (admin editor) ──
+    // Students see open, judging and closed campaigns; drafts and archived ones are admin-only.
+
+    function campaignData(campaignId) {
+      return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
+    }
+
+    // Entries are accepted only while the campaign is open and inside its dates.
+    function campaignTakingEntries(c) {
+      return c.status == 'open' &&
+        c.get('opensAt', null) is timestamp &&
+        c.get('closesAt', null) is timestamp &&
+        request.time >= c.opensAt &&
+        request.time < c.closesAt;
+    }
+
+    function validCampaign(d) {
+      return d.keys().hasAll(['slug', 'season', 'title', 'tagline', 'briefMarkdown', 'rubric', 'rewards',
+                              'minXp', 'teamMode', 'linkLabel', 'minReadmeWords', 'status']) &&
+        d.status in ['draft', 'open', 'judging', 'closed', 'archived'] &&
+        d.slug is string && d.slug.matches('^[a-z0-9][a-z0-9_-]{2,59}$') &&
+        d.season is number && d.season >= 1 &&
+        d.title is string && d.title.size() > 0 && d.title.size() <= 120 &&
+        d.tagline is string && d.tagline.size() <= 280 &&
+        d.briefMarkdown is string && d.briefMarkdown.size() <= 20000 &&
+        d.rubric is list && d.rubric.size() <= 12 &&
+        d.rewards is list && d.rewards.size() <= 10 &&
+        d.minXp is number && d.minXp >= 0 &&
+        d.teamMode in ['solo', 'solo_or_duo'] &&
+        d.linkLabel is string && d.linkLabel.size() <= 80 &&
+        d.minReadmeWords is number && d.minReadmeWords >= 0 &&
+        (
+          d.status in ['draft', 'archived'] ||
+          (
+            d.get('opensAt', null) is timestamp &&
+            d.get('closesAt', null) is timestamp &&
+            d.get('judgingEndsAt', null) is timestamp &&
+            d.closesAt > d.opensAt &&
+            d.judgingEndsAt >= d.closesAt
+          )
+        );
+    }
+
+    match /campaigns/{campaignId} {
+      allow read: if resource.data.status in ['open', 'judging', 'closed'] || isAdmin();
+      allow create, update: if isAdmin() && validCampaign(request.resource.data);
+      // Only unpublished drafts can be deleted; anything students saw is archived instead.
+      allow delete: if isAdmin() && resource.data.status == 'draft';
+    }
+
     match /campaignSubmissions/{submissionId} {
       allow read: if resource.data.status in ['approved', 'winner'] || (
         isSignedIn() && (
@@ -503,11 +553,19 @@ service cloud.firestore {
         request.resource.data.repoUrl.size() > 0 &&
         request.resource.data.figmaUrl is string &&
         request.resource.data.figmaUrl.size() > 0 &&
+        request.resource.data.campaignId is string &&
+        exists(/databases/$(database)/documents/campaigns/$(request.resource.data.campaignId)) &&
         (
           isAdmin() ||
           (
+            campaignTakingEntries(campaignData(request.resource.data.campaignId)) &&
+            (
+              campaignData(request.resource.data.campaignId).teamMode == 'solo_or_duo' ||
+              request.resource.data.teamSize == 'solo'
+            ) &&
             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('xp', 0) >= 100
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('xp', 0) >=
+              campaignData(request.resource.data.campaignId).minXp
           )
         );
 
@@ -519,7 +577,9 @@ service cloud.firestore {
           request.resource.data.votedUserIds is list &&
           math.abs(request.resource.data.likes - resource.data.likes) == 1 &&
           resource.data.authorUid != request.auth.uid &&
-          resource.data.get('partnerUid', null) != request.auth.uid
+          resource.data.get('partnerUid', null) != request.auth.uid &&
+          // Voting locks once entries close (judging and after).
+          campaignTakingEntries(campaignData(resource.data.get('campaignId', 'prayer_book_s1')))
         )
       );
 
@@ -563,6 +623,16 @@ service cloud.firestore {
         optString(d, 'githubUsernameLower', 60) &&
         (!('interests' in d) || (d.interests is list && d.interests.size() <= 5)) &&
         (!('githubProfile' in d) || d.githubProfile == null || d.githubProfile is map);
+    }
+
+    // Visit counters written by /api/track. Aggregates only (no IPs, no raw events),
+    // so the daily totals are public for /stats. Per-tab session counters stay private.
+    match /analyticsDaily/{day} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /analyticsSessions/{sessionKey} {
+      allow read, write: if false;
     }
 
     // First student per academic level to reach the Pioneer XP threshold (server-written).

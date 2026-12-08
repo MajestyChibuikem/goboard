@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, CampaignConfig, SortOption } from './types';
@@ -8,6 +8,8 @@ import { AuthModal } from './components/AuthModal';
 import { NotificationBell } from './components/NotificationBell';
 import { CampaignHubTab } from './components/CampaignBanner';
 import { CampaignHubModal } from './components/CampaignHubModal';
+import { pickActiveCampaign, type Campaign } from './shared/campaigns';
+import { useNow } from './components/CampaignCountdown';
 import { Button } from './components/Button';
 import { ThemeToggle } from './components/ThemeToggle';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -24,6 +26,7 @@ import {
   toggleFavorite,
   subscribeToUserFavorites,
   subscribeToCampaignConfig,
+  subscribeToCampaigns,
   DEFAULT_CAMPAIGN_CONFIG,
 } from './services/firestoreService';
 import { Trophy, Search, Plus, GraduationCap, Menu, X, Tag, Home, Zap, Layers, LogOut, User, Shield, Bitcoin, ShieldCheck, Cloud, Glasses, DollarSign, BookOpen, Coins, Sparkles, Compass } from 'lucide-react';
@@ -79,6 +82,10 @@ const App: React.FC = () => {
   const [votingPending, setVotingPending] = useState<Set<string>>(new Set());
   const [userFavorites, setUserFavorites] = useState<Set<string>>(new Set());
   const [campaignConfig, setCampaignConfig] = useState<CampaignConfig>(DEFAULT_CAMPAIGN_CONFIG);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  // Re-pick once a minute so a campaign that opens or closes switches over by itself.
+  const campaignClock = useNow(60_000);
+  const activeCampaign = useMemo(() => pickActiveCampaign(campaigns, campaignClock), [campaigns, campaignClock]);
   const [isCampaignHubOpen, setIsCampaignHubOpen] = useState(false);
   const [campaignHubInitialTab, setCampaignHubInitialTab] = useState<CampaignHubTab>('upload');
 
@@ -167,6 +174,9 @@ const App: React.FC = () => {
     }
     return () => unsub?.();
   }, []);
+
+  // Campaigns written in the admin editor (students only receive published ones).
+  useEffect(() => subscribeToCampaigns(setCampaigns), []);
 
   const handleToggleFavorite = useCallback(async (e: React.MouseEvent, projectId: string) => {
     e.stopPropagation();
@@ -304,6 +314,7 @@ const App: React.FC = () => {
     userFavorites,
     handleToggleFavorite,
     campaignConfig,
+    activeCampaign,
     openCampaignHub,
     isCampaignHubOpen,
     setIsCampaignHubOpen,
@@ -774,6 +785,7 @@ const App: React.FC = () => {
           <CampaignHubModal
             initialTab={campaignHubInitialTab}
             campaignConfig={campaignConfig}
+            campaign={activeCampaign}
             onClose={() => setIsCampaignHubOpen(false)}
             onOpenPaydaySetup={() => {
               setIsCampaignHubOpen(false);

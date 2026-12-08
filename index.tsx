@@ -8,6 +8,13 @@ import { ToastProvider } from './components/Toast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UserCacheProvider } from './contexts/UserCacheContext';
 import { router } from './router';
+import { startVisitTracker } from './services/visitTracker';
+
+// GoBoard's own visit counter for /stats (no third-party analytics). Follows every
+// route change, including pages outside the main layout.
+startVisitTracker(window.location.pathname, (onPath) => {
+  router.subscribe((state) => onPath(state.location.pathname));
+});
 
 // ─── Global Network & Chunk Load Error Handlers ───
 

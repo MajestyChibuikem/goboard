@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID: string;
   readonly VITE_CLOUDINARY_CLOUD_NAME: string;
   readonly VITE_CLOUDINARY_UPLOAD_PRESET: string;
+  /** Set to "true" to send visit counts while running `npm run dev`. */
+  readonly VITE_TRACK_IN_DEV?: string;
 }
 
 interface ImportMeta {

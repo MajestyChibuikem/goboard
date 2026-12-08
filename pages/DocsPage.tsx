@@ -185,7 +185,7 @@ const DOC_SECTIONS: DocSection[] = [
     title: 'Campaigns',
     category: 'Challenges',
     icon: <Megaphone className="w-4 h-4" />,
-    summary: 'Campus-wide design and engineering sprints, starting with the GoUni Prayer Book Redesign Campaign.',
+    summary: 'Campus-wide design and engineering sprints, published in the Campaign Hub. Season 1 opened with the GoUni Prayer Book Redesign.',
     keywords: 'campaigns gouni prayer book redesign 100 xp solo duo figma google drive readme pitch rubric',
     subHeadings: [
       { id: 'campaigns-prayerbook', label: 'GoUni Prayer Book Redesign' },
@@ -236,7 +236,7 @@ const DOC_SECTIONS: DocSection[] = [
     category: 'Trust & Safety',
     icon: <Lock className="w-4 h-4" />,
     summary: 'What data GoBoard stores, who can view sensitive fields, Firestore security rules, and data deletion requests.',
-    keywords: 'privacy security data firestore rules student id visibility bank details deletion',
+    keywords: 'privacy security data firestore rules student id visibility bank details deletion analytics tracking do not track visits',
   },
   {
     id: 'technical',
@@ -1969,6 +1969,10 @@ git push -u origin feat/responsive-table`}
             <ChapterShell {...getNeighbors('privacy')} onSelectSection={scrollToSection}>
               <p>
                 GoBoard collects only the information needed to display your student portfolio, verify academic identity, and process seasonal payouts.
+              </p>
+
+              <p>
+                To count visits for the public <a href="/stats" className="underline">Stats</a> page, GoBoard uses its own tracker, not a third-party analytics service: each browser tab gets a random ID that is never linked to your account, and only daily totals (page views, time on site, busy hours, most-visited page types) are kept. No IP addresses or device details are stored, and if your browser sends Do Not Track or Global Privacy Control, you are not counted at all.
               </p>
 
               <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800 my-4">
