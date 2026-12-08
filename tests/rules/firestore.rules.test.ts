@@ -355,3 +355,26 @@ describe('project rejection and resubmit', () => {
     );
   });
 });
+
+describe('handles', () => {
+  it('anyone can look up a handle', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'handles', 'alice'), { uid: ALICE });
+    });
+    await assertSucceeds(getDoc(doc(anon(), 'handles', 'alice')));
+  });
+
+  it('clients cannot create or take over handles', async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'handles', 'alice'), { uid: ALICE }));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'handles', 'bob'), { uid: BOB });
+    });
+    await assertFails(updateDoc(doc(as(ALICE), 'handles', 'bob'), { uid: ALICE }));
+    await assertFails(deleteDoc(doc(as(BOB), 'handles', 'bob')));
+  });
+
+  it('owners cannot set their own handle fields directly', async () => {
+    await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), { handle: 'alice' }));
+    await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), { handleLocked: false }));
+  });
+});

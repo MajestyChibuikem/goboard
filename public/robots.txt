@@ -6,6 +6,9 @@ Allow: /llms-full.txt
 Allow: /docs
 Allow: /browse
 Allow: /lit-club
+Allow: /u/
+Allow: /project/
+Allow: /writing/
 
 # Explicitly permit AI crawlers & LLM agents
 User-agent: GPTBot

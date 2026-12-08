@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Writing } from '../types';
 import { WritingDetailView } from '../components/WritingDetailView';
-import { PublicProfileModal } from '../components/PublicProfileModal';
 import { getWritingById, toggleWritingVote, subscribeToUserLitVotes } from '../services/firestoreService';
 import { canViewItem } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -11,12 +10,13 @@ import { useToast } from '../components/Toast';
 const WritingPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Profiles are pages now: /u/<uid> redirects to /u/<handle> once loaded.
+  const openProfile = (uid: string) => navigate(`/u/${uid}`);
   const { user, profile } = useAuth();
   const { toast } = useToast();
 
   const [writing, setWriting] = useState<Writing | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedProfileUserId, setSelectedProfileUserId] = useState<string | null>(null);
   const [userLitVotes, setUserLitVotes] = useState<Set<string>>(new Set());
   const [votingPending, setVotingPending] = useState(false);
 
@@ -118,18 +118,11 @@ const WritingPage: React.FC = () => {
         onUpdateWriting={setWriting}
         onVote={handleVote}
         onRequireAuth={() => requireAuth(() => {})}
-        onProfileClick={(userId) => setSelectedProfileUserId(userId)}
+        onProfileClick={(userId) => openProfile(userId)}
         voted={userLitVotes.has(writing.id)}
         disabled={votingPending}
       />
 
-      {selectedProfileUserId && (
-        <PublicProfileModal
-          userId={selectedProfileUserId}
-          onClose={() => setSelectedProfileUserId(null)}
-          onProjectClick={(p) => navigate(`/project/${p.slug || p.id}`)}
-        />
-      )}
     </>
   );
 };

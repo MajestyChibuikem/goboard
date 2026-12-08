@@ -2,7 +2,6 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { Writing, WritingGenre, BoardNotice } from '../types';
 import { WritingCard } from '../components/WritingCard';
 import { SubmitWritingModal } from '../components/SubmitWritingModal';
-import { PublicProfileModal } from '../components/PublicProfileModal';
 import { ProjectGridSkeleton } from '../components/Skeleton';
 import { Button } from '../components/Button';
 import { useAuth } from '../contexts/AuthContext';
@@ -45,6 +44,8 @@ const LitClubPage: React.FC = () => {
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  // Profiles are pages now: /u/<uid> redirects to /u/<handle> once loaded.
+  const openProfile = (uid: string) => navigate(`/u/${uid}`);
 
   const [writings, setWritings] = useState<Writing[]>([]);
   const [ready, setReady] = useState(false);
@@ -54,7 +55,6 @@ const LitClubPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<'All' | WritingGenre>('All');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
-  const [selectedProfileUserId, setSelectedProfileUserId] = useState<string | null>(null);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
 
   // Sidebar state
@@ -200,7 +200,7 @@ const LitClubPage: React.FC = () => {
           <button
             type="button"
             key={u.uid}
-            onClick={() => { setSelectedProfileUserId(u.uid); onClickUser?.(); }}
+            onClick={() => { openProfile(u.uid); onClickUser?.(); }}
             className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors w-full text-left cursor-pointer"
           >
             <div className="relative">
@@ -448,13 +448,6 @@ const LitClubPage: React.FC = () => {
       )}
 
       {/* Public Profile Modal */}
-      {selectedProfileUserId && (
-        <PublicProfileModal
-          userId={selectedProfileUserId}
-          onClose={() => setSelectedProfileUserId(null)}
-          onProjectClick={(project) => navigate(`/project/${project.slug || project.id}`)}
-        />
-      )}
     </div>
   );
 };

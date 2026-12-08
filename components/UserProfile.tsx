@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { RANKS, RANK_EMOJIS, formatDate, formatTimeAgo } from '../services/utils';
 import {
@@ -861,6 +861,12 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
                   {[profile.department, profile.academicLevel].filter(Boolean).join(' • ')}
                 </span>
               )}
+              <Link
+                to={`/u/${profile.handle || profile.uid}`}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+              >
+                {profile.handle ? `View public profile (@${profile.handle})` : 'View public profile'}
+              </Link>
             </div>
 
             {/* Bio / About Me */}

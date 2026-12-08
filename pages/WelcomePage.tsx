@@ -28,7 +28,9 @@ import {
 } from '../shared/profileOptions';
 import { Button } from '../components/Button';
 import { OfflineBanner } from '../components/OfflineBanner';
-import { uploadStudentIdCard, saveOnboardingDraftFields } from '../services/firestoreService';
+import { uploadStudentIdCard, saveOnboardingDraftFields, claimHandle } from '../services/firestoreService';
+import { HandlePicker, HandleStatus } from '../components/HandlePicker';
+import { normalizeHandle, suggestHandle } from '../shared/handles';
 
 const WELCOME_DRAFT_KEY = 'goboard_welcome_draft';
 
@@ -68,6 +70,22 @@ export const WelcomePage: React.FC = () => {
   const [displayName, setDisplayName] = useState(() => initialDraft?.displayName || '');
   const [department, setDepartment] = useState(() => initialDraft?.department || '');
   const [academicLevel, setAcademicLevel] = useState<AcademicLevel | ''>(() => initialDraft?.academicLevel || '');
+  const [handle, setHandle] = useState('');
+  const [handleTouched, setHandleTouched] = useState(false);
+  const [handleStatus, setHandleStatus] = useState<HandleStatus>('idle');
+  const [claimingHandle, setClaimingHandle] = useState(false);
+
+  // Start from the user's existing handle, or suggest one from their name until they type.
+  useEffect(() => {
+    if (handleTouched) return;
+    if (profile?.handle) {
+      setHandle(profile.handle);
+    } else if (displayName.trim()) {
+      setHandle(suggestHandle(displayName));
+    }
+  }, [displayName, profile?.handle, handleTouched]);
+
+  const handleIsMineAndLocked = !!profile?.handleLocked && normalizeHandle(handle) === profile?.handle;
   const [filteredDeptSuggestions, setFilteredDeptSuggestions] = useState<string[]>([]);
   const [showDeptDropdown, setShowDeptDropdown] = useState(false);
 
@@ -230,7 +248,31 @@ export const WelcomePage: React.FC = () => {
       setError('Please select your current academic level.');
       return false;
     }
+    if (!handleIsMineAndLocked && handleStatus !== 'available') {
+      setError(
+        handleStatus === 'checking'
+          ? 'Still checking your handle, one moment.'
+          : 'Please choose an available profile handle.'
+      );
+      return false;
+    }
     return true;
+  };
+
+  /** Saves the chosen handle (server-checked). Returns false if it couldn't be claimed. */
+  const saveHandle = async (): Promise<boolean> => {
+    if (handleIsMineAndLocked) return true;
+    setClaimingHandle(true);
+    try {
+      const claimed = await claimHandle(normalizeHandle(handle));
+      updateLocalProfile({ handle: claimed, handleLocked: true });
+      return true;
+    } catch (err: any) {
+      setError(err?.message || 'Could not save your handle.');
+      return false;
+    } finally {
+      setClaimingHandle(false);
+    }
   };
 
   const handleSkipWelcome = () => {
@@ -498,6 +540,23 @@ export const WelcomePage: React.FC = () => {
                   </div>
                 </div>
 
+                {handleIsMineAndLocked ? (
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                    Your profile handle: <span className="font-semibold text-neutral-800 dark:text-neutral-200">@{profile?.handle}</span>
+                  </div>
+                ) : (
+                  <HandlePicker
+                    value={handle}
+                    onChange={(h) => {
+                      setHandle(h);
+                      setHandleTouched(true);
+                      setError(null);
+                    }}
+                    onStatusChange={setHandleStatus}
+                    myUid={user?.uid}
+                  />
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
                     Academic Level
@@ -524,8 +583,10 @@ export const WelcomePage: React.FC = () => {
                 <Button
                   variant="primary"
                   className="w-full sm:w-auto px-6 py-2.5 rounded-xl cursor-pointer"
-                  onClick={() => {
+                  isLoading={claimingHandle}
+                  onClick={async () => {
                     if (validateStep1()) {
+                      if (!(await saveHandle())) return;
                       if (user) {
                         saveOnboardingDraftFields(user.uid, {
                           displayName: displayName.trim(),

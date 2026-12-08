@@ -60,6 +60,9 @@ export interface UserProfile {
   // GitHub Integration
   githubProfile?: GitHubProfileData | null;
   githubUsernameLower?: string | null;
+  // Public profile handle (/u/<handle>); handleLocked = chosen by the user, permanent
+  handle?: string | null;
+  handleLocked?: boolean;
   // Onboarding & Quests
   onboardingCompletedAt?: string | null;
   interests?: string[];
@@ -188,6 +191,8 @@ async function ensureUserProfile(user: User): Promise<UserProfile> {
       // GitHub Integration
       githubProfile: data.githubProfile || null,
       githubUsernameLower: data.githubUsernameLower || null,
+      handle: data.handle || null,
+      handleLocked: data.handleLocked === true,
       // Onboarding & Quests
       onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(user.uid, data, null),
       interests: Array.isArray(data.interests) ? data.interests : [],
@@ -374,6 +379,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               'githubUsernameLower' in data
                 ? data.githubUsernameLower
                 : base.githubUsernameLower ?? null,
+            handle: data.handle ?? base.handle ?? null,
+            handleLocked: data.handleLocked === true || (!('handleLocked' in data) && !!base.handleLocked),
             onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(
               currentUser.uid,
               data,
@@ -620,6 +627,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   'githubUsernameLower' in data
                     ? data.githubUsernameLower
                     : base.githubUsernameLower ?? null,
+                handle: data.handle ?? base.handle ?? null,
+                handleLocked: data.handleLocked === true || (!('handleLocked' in data) && !!base.handleLocked),
                 onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(
                   user.uid,
                   data,
