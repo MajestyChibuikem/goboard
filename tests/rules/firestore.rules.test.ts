@@ -1,0 +1,286 @@
+import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collectionGroup,
+  getDocs,
+  serverTimestamp,
+  increment,
+  arrayUnion,
+} from 'firebase/firestore';
+
+// Runs against the Firestore emulator: `npm run test:rules`
+
+let env: RulesTestEnvironment;
+
+const ALICE = 'alice';
+const BOB = 'bob';
+const ADMIN = 'admin-user';
+
+const basePublicProfile = (uid: string, extra: Record<string, unknown> = {}) => ({
+  uid,
+  displayName: 'Student',
+  photoURL: null,
+  xp: 120,
+  seasonXp: 120,
+  streakDays: 2,
+  lastLoginDate: '2026-12-01',
+  commentXpToday: 0,
+  lastCommentXpDate: '',
+  isAdmin: false,
+  hasEditedDisplayName: false,
+  goCoins: 0,
+  totalGoCoinsEarned: 0,
+  verificationStatus: 'none',
+  bannerPreset: 'gradient-blue',
+  bannerUrl: null,
+  bannerCustomGradient: null,
+  bio: '',
+  department: 'Computer Science',
+  academicLevel: '200 Level',
+  accentColor: '#1e3a8a',
+  githubProfile: null,
+  githubUsernameLower: null,
+  interests: [],
+  completedQuests: ['quest_1_baby_steps'],
+  xpLedgerIds: ['onboarding_alice'],
+  onboardingCompletedAt: '2026-11-01T00:00:00.000Z',
+  ...extra,
+});
+
+const as = (uid: string, email = `${uid}@example.com`) =>
+  env.authenticatedContext(uid, { email }).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-goboard',
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+  });
+});
+
+afterAll(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users', ALICE), basePublicProfile(ALICE));
+    await setDoc(doc(db, 'users', BOB), basePublicProfile(BOB));
+    await setDoc(doc(db, 'users', ADMIN), basePublicProfile(ADMIN, { isAdmin: true }));
+    await setDoc(doc(db, 'users', ALICE, 'private', 'details'), {
+      email: 'alice@example.com',
+      bankDetails: { bankName: 'Bank', accountNumber: '0123456789', accountName: 'Alice' },
+      studentIdCardUrl: 'https://res.cloudinary.com/x/id.jpg',
+    });
+    await setDoc(doc(db, 'xpLedger', 'onboarding_alice'), { userId: ALICE, amount: 25, reason: 'ONBOARDING_COMPLETE' });
+    await setDoc(doc(db, 'projects', 'p1'), {
+      authorUid: BOB,
+      title: 'Bob project',
+      approvalStatus: 'approved',
+      likes: 0,
+      comments: [],
+      updates: [],
+      xpMilestonesAwarded: [],
+    });
+  });
+});
+
+describe('public profile', () => {
+  it('is readable by anyone (public fields only)', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'users', ALICE)));
+  });
+
+  it('owner can edit allowed fields', async () => {
+    await assertSucceeds(updateDoc(doc(as(ALICE), 'users', ALICE), { bio: 'Hello', accentColor: '#000000' }));
+  });
+});
+
+describe('XP and progress fields are server-only', () => {
+  const forbiddenOwnerWrites: Record<string, unknown>[] = [
+    { xp: 9999, seasonXp: 9999 },
+    { xp: increment(50), seasonXp: increment(50) },
+    { completedQuests: arrayUnion('quest_2_shell_basics') },
+    { xpLedgerIds: [] },
+    { streakDays: 99 },
+    { lastLoginDate: '2030-01-01' },
+    { lastRewardedCodingDate: '2020-01-01' },
+    { onboardingCompletedAt: null },
+    { githubVerifiedId: '12345' },
+    { goCoins: 500 },
+    { isAdmin: true },
+    { joinedAt: '2020-01-01' },
+    { email: 'leak@example.com' },
+    { bankDetails: { bankName: 'x', accountNumber: '1', accountName: 'y' } },
+  ];
+
+  for (const update of forbiddenOwnerWrites) {
+    it(`owner cannot write ${Object.keys(update).join(', ')}`, async () => {
+      await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), update));
+    });
+  }
+
+  it('another user cannot add XP to someone else (old cross-user rule removed)', async () => {
+    await assertFails(updateDoc(doc(as(BOB), 'users', ALICE), { xp: 150, seasonXp: 150 }));
+  });
+
+  it('another user cannot edit someone else at all', async () => {
+    await assertFails(updateDoc(doc(as(BOB), 'users', ALICE), { bio: 'pwned' }));
+  });
+
+  it('admin can still edit XP', async () => {
+    await assertSucceeds(updateDoc(doc(as(ADMIN), 'users', ALICE), { xp: 200, seasonXp: 200 }));
+  });
+});
+
+describe('display name', () => {
+  it('can be edited exactly once after onboarding', async () => {
+    const db = as(ALICE);
+    await assertSucceeds(
+      updateDoc(doc(db, 'users', ALICE), { displayName: 'Alice A', hasEditedDisplayName: true })
+    );
+    await assertFails(updateDoc(doc(db, 'users', ALICE), { displayName: 'Alice B' }));
+  });
+
+  it('cannot be changed without flipping the one-time flag', async () => {
+    await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), { displayName: 'Sneaky' }));
+  });
+});
+
+describe('student verification status', () => {
+  it('owner can move to pending but not self-verify', async () => {
+    const db = as(ALICE);
+    await assertSucceeds(updateDoc(doc(db, 'users', ALICE), { verificationStatus: 'pending' }));
+    await assertFails(updateDoc(doc(db, 'users', ALICE), { verificationStatus: 'verified' }));
+  });
+});
+
+describe('profile creation', () => {
+  const fresh = (uid: string, extra: Record<string, unknown> = {}) => {
+    const { completedQuests, xpLedgerIds, onboardingCompletedAt, ...rest } = basePublicProfile(uid, {
+      xp: 0,
+      seasonXp: 0,
+      streakDays: 0,
+      lastLoginDate: '',
+      department: '',
+      academicLevel: '',
+    });
+    return { ...rest, joinedAt: serverTimestamp(), ...extra };
+  };
+
+  it('allows a clean new profile', async () => {
+    await assertSucceeds(setDoc(doc(as('newbie'), 'users', 'newbie'), fresh('newbie')));
+  });
+
+  it('rejects starting with XP, admin, quests or email on the public doc', async () => {
+    const db = as('newbie');
+    await assertFails(setDoc(doc(db, 'users', 'newbie'), fresh('newbie', { xp: 500, seasonXp: 500 })));
+    await assertFails(setDoc(doc(db, 'users', 'newbie'), fresh('newbie', { isAdmin: true })));
+    await assertFails(setDoc(doc(db, 'users', 'newbie'), fresh('newbie', { completedQuests: ['quest_1_baby_steps'] })));
+    await assertFails(setDoc(doc(db, 'users', 'newbie'), fresh('newbie', { email: 'newbie@example.com' })));
+  });
+
+  it('rejects creating someone else profile', async () => {
+    await assertFails(setDoc(doc(as(BOB), 'users', 'newbie'), fresh('newbie')));
+  });
+});
+
+describe('private details', () => {
+  const privateRef = (db: ReturnType<typeof as>, uid = ALICE) => doc(db, 'users', uid, 'private', 'details');
+
+  it('cannot be read by anonymous users or other students', async () => {
+    await assertFails(getDoc(privateRef(anon())));
+    await assertFails(getDoc(privateRef(as(BOB))));
+  });
+
+  it('can be read by the owner and admins', async () => {
+    await assertSucceeds(getDoc(privateRef(as(ALICE))));
+    await assertSucceeds(getDoc(privateRef(as(ADMIN))));
+  });
+
+  it('admins can list all private details (payday and verification queues)', async () => {
+    await assertSucceeds(getDocs(collectionGroup(as(ADMIN), 'private')));
+    await assertFails(getDocs(collectionGroup(as(BOB), 'private')));
+  });
+
+  it('owner can save bank details and an ID card link', async () => {
+    await assertSucceeds(
+      setDoc(
+        privateRef(as(ALICE)),
+        {
+          bankDetails: { bankName: 'New Bank', accountNumber: '1111111111', accountName: 'Alice' },
+          studentIdCardUrl: 'https://res.cloudinary.com/x/new.jpg',
+          verificationRejectionReason: null,
+        },
+        { merge: true }
+      )
+    );
+  });
+
+  it('owner cannot set someone else email or a rejection reason', async () => {
+    await assertFails(setDoc(privateRef(as(ALICE)), { email: 'someone-else@example.com' }, { merge: true }));
+    await assertFails(setDoc(privateRef(as(ALICE)), { verificationRejectionReason: 'I approve myself' }, { merge: true }));
+  });
+
+  it('owner can create their own private doc with their own email', async () => {
+    await assertSucceeds(setDoc(privateRef(as(BOB), BOB), { email: 'bob@example.com' }, { merge: true }));
+  });
+
+  it('other students cannot write it', async () => {
+    await assertFails(setDoc(privateRef(as(BOB)), { bankDetails: { bankName: 'x' } }, { merge: true }));
+  });
+
+  it('only the details doc id is writable by the owner', async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'users', ALICE, 'private', 'other'), { email: 'alice@example.com' }));
+  });
+});
+
+describe('XP ledger', () => {
+  it('clients cannot create or forge ledger entries', async () => {
+    await assertFails(
+      setDoc(doc(as(ALICE), 'xpLedger', 'github_connect_alice'), {
+        userId: ALICE,
+        amount: 15,
+        reason: 'GITHUB_CONNECT',
+      })
+    );
+    // Old hole: pre-creating another user's ledger id to block their XP
+    await assertFails(
+      setDoc(doc(as(ALICE), 'xpLedger', 'github_connect_bob'), { userId: BOB, amount: 1, reason: 'x' })
+    );
+  });
+
+  it('clients cannot write daily XP totals', async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'xpDaily', 'alice_2026-12-08'), { userId: ALICE, total: 0 }));
+  });
+
+  it('users can read their own ledger entries but not others', async () => {
+    await assertSucceeds(getDoc(doc(as(ALICE), 'xpLedger', 'onboarding_alice')));
+    await assertFails(getDoc(doc(as(BOB), 'xpLedger', 'onboarding_alice')));
+  });
+
+  it('ledger entries cannot be deleted', async () => {
+    await assertFails(deleteDoc(doc(as(ALICE), 'xpLedger', 'onboarding_alice')));
+  });
+});
+
+describe('project votes', () => {
+  it('voters cannot touch xpMilestonesAwarded (server-only)', async () => {
+    const db = as(ALICE);
+    await assertFails(
+      updateDoc(doc(db, 'projects', 'p1'), { likes: 1, xpMilestonesAwarded: [10, 50] })
+    );
+  });
+});

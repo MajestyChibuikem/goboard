@@ -21,6 +21,7 @@ import {
   deleteViewedNotifications,
   saveUserGitHubProfile,
   disconnectUserGitHubProfile,
+  subscribeToUserPrivateDetails,
 } from '../services/firestoreService';
 import { reportXpEvent, reconcileMissingUserXp } from '../services/xpClient';
 import { fetchGitHubUserBundle } from '../services/githubService';
@@ -198,7 +199,6 @@ async function ensureUserProfile(user: User): Promise<UserProfile> {
   const newProfile = {
     uid: user.uid,
     displayName: user.displayName || 'Student',
-    email: user.email || '',
     photoURL: user.photoURL || null,
     xp: 0,
     seasonXp: 0,
@@ -212,7 +212,6 @@ async function ensureUserProfile(user: User): Promise<UserProfile> {
     goCoins: 0,
     totalGoCoinsEarned: 0,
     verificationStatus: 'none',
-    studentIdCardUrl: null,
     // Discord Profile
     bannerPreset: 'gradient-blue',
     bannerUrl: null,
@@ -227,11 +226,15 @@ async function ensureUserProfile(user: User): Promise<UserProfile> {
     joinedAt: serverTimestamp(),
   };
   await setDoc(ref, newProfile);
+  // Email is private: it lives in users/{uid}/private/details, never on the public profile.
+  await setDoc(doc(db, 'users', user.uid, 'private', 'details'), { email: user.email || '' }, { merge: true }).catch(
+    (err) => console.warn('Could not save private profile details:', err)
+  );
 
   return {
     uid: user.uid,
     displayName: newProfile.displayName,
-    email: newProfile.email,
+    email: user.email || '',
     photoURL: newProfile.photoURL,
     xp: 0,
     seasonXp: 0,
@@ -506,6 +509,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsub;
   }, []);
 
+  // Private details (email, bank details, student ID link) live in users/{uid}/private/details
+  useEffect(() => {
+    if (!user) return;
+    const unsub = subscribeToUserPrivateDetails(user.uid, (details) => {
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              email: details.email || user.email || prev.email || '',
+              bankDetails: details.bankDetails || undefined,
+              studentIdCardUrl: cleanOldFirebaseUrl(details.studentIdCardUrl ?? null) || null,
+              verificationRejectionReason: details.verificationRejectionReason || undefined,
+            }
+          : prev
+      );
+    });
+    return unsub;
+  }, [user, profile !== null]);
+
   // Set up real-time listener for profile changes with resilient fallback polling
   useEffect(() => {
     if (!user) return;
@@ -750,6 +772,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const credential = GithubAuthProvider.credentialFromResult(result);
       const accessToken = credential?.accessToken;
+      // Refresh the ID token so the server sees the newly linked GitHub identity
+      await currentUser.getIdToken(true).catch(() => {});
       const ghData = await fetchGitHubUserBundle(
         {
           accessToken,

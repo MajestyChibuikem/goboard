@@ -62,10 +62,9 @@ rules_version = '2';
 // Fields:
 //   - uid: string
 //   - displayName: string
-//   - email: string
 //   - photoURL: string (optional)
-//   - xp: number (bounded delta: <= 300 for owner, <= 80 for cross-user)
-//   - seasonXp: number (synchronized with xp)
+//   - xp: number (SERVER-ONLY: written by the Admin SDK in /api)
+//   - seasonXp: number (SERVER-ONLY)
 //   - streakDays: number
 //   - lastLoginDate: string
 //   - commentXpToday: number
@@ -77,9 +76,6 @@ rules_version = '2';
 //   - goCoins: number (IMMUTABLE by non-admins)
 //   - totalGoCoinsEarned: number (IMMUTABLE by non-admins)
 //   - verificationStatus: string ('none' | 'pending' | 'verified' | 'rejected')
-//   - studentIdCardUrl: string (optional)
-//   - verificationRejectionReason: string (optional)
-//   - bankDetails: map (optional)
 //   - bannerPreset: string (optional)
 //   - bannerUrl: string (optional)
 //   - bio: string (optional)
@@ -92,7 +88,16 @@ rules_version = '2';
 //   - lastRewardedCodingDate: string (optional)
 //   - githubSyncedAt: timestamp or string (optional)
 //   - interests: list of strings (optional, max 5)
-//   - completedQuests: list of strings (optional, max 20)
+//   - completedQuests: list of strings (SERVER-ONLY)
+//   - xpLedgerIds: list of strings (SERVER-ONLY)
+//   - githubVerifiedId: string or null (SERVER-ONLY: OAuth-verified GitHub account ID)
+//
+// Subcollection: /users/{userId}/private/details  (owner + admin only)
+// Fields:
+//   - email: string
+//   - bankDetails: map (optional)
+//   - studentIdCardUrl: string or null (optional)
+//   - verificationRejectionReason: string or null (admin-written)
 //
 // Subcollection: /users/{userId}/notifications/{notifId}
 // Fields:
@@ -264,9 +269,9 @@ service cloud.firestore {
           request.resource.data.contributorUids.size() <= 50
         ) ||
 
-        // Any signed-in user toggling vote (likes ±1, atomized with vote document, and optional xpMilestonesAwarded)
+        // Any signed-in user toggling vote (likes ±1, atomized with vote document)
         (
-          (affectedKeys().hasOnly(['likes']) || affectedKeys().hasOnly(['likes', 'xpMilestonesAwarded'])) &&
+          affectedKeys().hasOnly(['likes']) &&
           math.abs(request.resource.data.likes - resource.data.likes) == 1 &&
           (
             (request.resource.data.likes > resource.data.likes &&
@@ -449,31 +454,17 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
-    // ── XP & Gamification (Ledger & Daily Tracker with Client Fallback) ──
+    // ── XP & Gamification (server-authoritative) ──
+    // Only the Admin SDK in /api writes these. Clients can read their own entries.
 
     match /xpLedger/{ledgerId} {
-      allow read: if isSignedIn();
-
-      allow create: if isSignedIn() &&
-        request.resource.data.userId is string &&
-        request.resource.data.amount is number &&
-        request.resource.data.amount > 0 &&
-        request.resource.data.amount <= 150 &&
-        request.resource.data.reason is string;
-
-      allow update, delete: if false;
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false;
     }
 
     match /xpDaily/{dailyId} {
-      allow read: if isSignedIn();
-
-      allow create, update: if isSignedIn() &&
-        request.resource.data.userId is string &&
-        request.resource.data.total is number &&
-        request.resource.data.total >= 0 &&
-        request.resource.data.total <= 500;
-
-      allow delete: if false;
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false;
     }
 
     // ── Campaign Submissions (Season 1) ──
@@ -523,11 +514,50 @@ service cloud.firestore {
 
     // ── Users & Subcollections ──
 
+    // Fields a client may write on its own profile. Everything else (xp, seasonXp,
+    // streakDays, lastLoginDate, completedQuests, xpLedgerIds, lastRewardedCodingDate,
+    // onboardingCompletedAt, githubVerifiedId, goCoins, isAdmin, joinedAt, ...) is
+    // written only by the server or an admin.
+    function ownerEditableUserKeys() {
+      return [
+        'uid', 'displayName', 'hasEditedDisplayName', 'displayNameEditedAt', 'photoURL',
+        'bannerPreset', 'bannerUrl', 'bannerCustomGradient', 'bio', 'department',
+        'academicLevel', 'accentColor', 'interests', 'verificationStatus',
+        'githubProfile', 'githubUsernameLower', 'githubSyncedAt'
+      ];
+    }
+
+    function optString(d, key, maxLen) {
+      return !(key in d) || d[key] == null || (d[key] is string && d[key].size() <= maxLen);
+    }
+
+    function validUserProfileFields(d) {
+      return optString(d, 'displayName', 60) &&
+        optString(d, 'photoURL', 2000) &&
+        optString(d, 'bannerPreset', 60) &&
+        optString(d, 'bannerUrl', 2000) &&
+        optString(d, 'bannerCustomGradient', 400) &&
+        optString(d, 'bio', 600) &&
+        optString(d, 'department', 80) &&
+        optString(d, 'academicLevel', 30) &&
+        optString(d, 'accentColor', 30) &&
+        optString(d, 'githubUsernameLower', 60) &&
+        (!('interests' in d) || (d.interests is list && d.interests.size() <= 5)) &&
+        (!('githubProfile' in d) || d.githubProfile == null || d.githubProfile is map);
+    }
+
     match /users/{userId} {
       allow read: if true;
 
-      // New profile creation: must be owner, cannot bootstrap as admin, starts at 0 XP & 0 GoCoins & unverified
+      // New profile: owner only, public fields only, zero XP / coins, unverified, not admin
       allow create: if isOwner(userId) &&
+        request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'xp', 'seasonXp', 'streakDays', 'lastLoginDate',
+          'commentXpToday', 'lastCommentXpDate', 'isAdmin', 'hasEditedDisplayName', 'goCoins',
+          'totalGoCoinsEarned', 'verificationStatus', 'bannerPreset', 'bannerUrl',
+          'bannerCustomGradient', 'bio', 'department', 'academicLevel', 'accentColor',
+          'githubProfile', 'githubUsernameLower', 'interests', 'joinedAt'
+        ]) &&
         request.resource.data.isAdmin == false &&
         request.resource.data.xp == 0 &&
         request.resource.data.seasonXp == 0 &&
@@ -540,83 +570,63 @@ service cloud.firestore {
         request.resource.data.get('commentXpToday', 0) == 0 &&
         request.resource.data.get('lastCommentXpDate', '') == '' &&
         request.resource.data.get('githubProfile', null) == null &&
-        request.resource.data.get('completedQuests', []) == [] &&
-        !('onboardingCompletedAt' in request.resource.data) &&
-        !('lastRewardedCodingDate' in request.resource.data) &&
-        !('githubSyncedAt' in request.resource.data);
+        request.resource.data.joinedAt == request.time &&
+        validUserProfileFields(request.resource.data);
 
-      allow update: if isSignedIn() && (
-        isAdmin() ||
-
-        // Cross-user XP grant (when a voter or commenter awards XP to a post author)
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        affectedKeys().hasOnly(ownerEditableUserKeys()) &&
+        validUserProfileFields(request.resource.data) &&
+        // Student ID: can only keep status unchanged or move it to 'pending' (on ID upload)
         (
-          !isOwner(userId) &&
-          affectedKeys().hasOnly(['xp', 'seasonXp']) &&
-          request.resource.data.xp is number &&
-          request.resource.data.seasonXp is number &&
-          request.resource.data.xp > resource.data.get('xp', 0) &&
-          request.resource.data.xp - resource.data.get('xp', 0) <= 80 &&
-          request.resource.data.seasonXp - resource.data.get('seasonXp', 0) == request.resource.data.xp - resource.data.get('xp', 0)
-        ) ||
-
-        // Owner updating profile
+          request.resource.data.get('verificationStatus', 'none') == resource.data.get('verificationStatus', 'none') ||
+          request.resource.data.get('verificationStatus', 'none') == 'pending'
+        ) &&
+        // hasEditedDisplayName can only flip false -> true
         (
-          isOwner(userId) &&
-          // Cannot promote to admin, alter joinedAt, or self-mint GoCoins
-          !affectedKeys().hasAny(['isAdmin', 'joinedAt', 'goCoins', 'totalGoCoinsEarned']) &&
-          // Cannot self-verify Student ID; can only keep status unchanged or set to 'pending' on ID upload
-          (
-            request.resource.data.get('verificationStatus', 'none') == resource.data.get('verificationStatus', 'none') ||
-            request.resource.data.get('verificationStatus', 'none') == 'pending'
-          ) &&
-          // Display name edit can only flip once from false to true
-          (
-            request.resource.data.get('hasEditedDisplayName', false) == resource.data.get('hasEditedDisplayName', false) ||
-            (resource.data.get('hasEditedDisplayName', false) == false && request.resource.data.get('hasEditedDisplayName', false) == true)
-          ) &&
-          // GitHub profile updates: map or null for profile, string or null for username
-          (
-            !affectedKeys().hasAny(['githubProfile']) ||
-            request.resource.data.get('githubProfile', null) == null ||
-            request.resource.data.githubProfile is map
-          ) &&
-          (
-            !affectedKeys().hasAny(['githubUsernameLower']) ||
-            request.resource.data.get('githubUsernameLower', null) == null ||
-            request.resource.data.githubUsernameLower is string
-          ) &&
-          // Client interests field: must be a list with max 5 items
-          (
-            !affectedKeys().hasAny(['interests']) ||
-            (
-              request.resource.data.get('interests', []) is list &&
-              request.resource.data.get('interests', []).size() <= 5
-            )
-          ) &&
-          // Quests field: if modified, must be a list with max 20 items
-          (
-            !affectedKeys().hasAny(['completedQuests']) ||
-            (
-              request.resource.data.get('completedQuests', []) is list &&
-              request.resource.data.get('completedQuests', []).size() <= 20
-            )
-          ) &&
-          // XP increment bounds: max 300 XP delta per transaction, synchronized with seasonXp
-          (
-            !affectedKeys().hasAny(['xp', 'seasonXp']) ||
-            (
-              request.resource.data.xp is number &&
-              request.resource.data.seasonXp is number &&
-              request.resource.data.xp >= resource.data.get('xp', 0) &&
-              request.resource.data.xp - resource.data.get('xp', 0) <= 300 &&
-              request.resource.data.seasonXp >= resource.data.get('seasonXp', 0) &&
-              request.resource.data.seasonXp - resource.data.get('seasonXp', 0) == request.resource.data.xp - resource.data.get('xp', 0)
-            )
-          )
+          request.resource.data.get('hasEditedDisplayName', false) == resource.data.get('hasEditedDisplayName', false) ||
+          (resource.data.get('hasEditedDisplayName', false) == false && request.resource.data.get('hasEditedDisplayName', false) == true)
+        ) &&
+        // displayName: free during onboarding, then exactly one edit
+        (
+          !affectedKeys().hasAny(['displayName']) ||
+          !('onboardingCompletedAt' in resource.data) ||
+          (resource.data.get('hasEditedDisplayName', false) == false && request.resource.data.get('hasEditedDisplayName', false) == true)
         )
       );
 
       allow delete: if isAdmin();
+
+      // Private details: email, bank details, student ID link (owner + admin only)
+      match /private/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create, update: if isAdmin() || (
+          isOwner(userId) &&
+          docId == 'details' &&
+          request.resource.data.keys().hasOnly(['email', 'bankDetails', 'studentIdCardUrl', 'verificationRejectionReason']) &&
+          // email must be the signed-in account's email (or unchanged)
+          (
+            !('email' in request.resource.data) ||
+            request.resource.data.email == request.auth.token.get('email', '') ||
+            (resource != null && request.resource.data.email == resource.data.get('email', null))
+          ) &&
+          // only admins set a rejection reason; owners may clear it or leave it unchanged
+          (
+            !('verificationRejectionReason' in request.resource.data) ||
+            request.resource.data.verificationRejectionReason == null ||
+            (resource != null && request.resource.data.verificationRejectionReason == resource.data.get('verificationRejectionReason', null))
+          ) &&
+          (!('bankDetails' in request.resource.data) || request.resource.data.bankDetails is map) &&
+          (
+            !('studentIdCardUrl' in request.resource.data) ||
+            request.resource.data.studentIdCardUrl == null ||
+            (request.resource.data.studentIdCardUrl is string && request.resource.data.studentIdCardUrl.size() <= 2000)
+          )
+        );
+
+        allow delete: if isAdmin();
+      }
 
       // Notifications subcollection
       match /notifications/{notifId} {
@@ -638,6 +648,11 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow write: if isOwner(userId);
       }
+    }
+
+    // Admin collection-group reads of private details (payday & verification queues)
+    match /{path=**}/private/{docId} {
+      allow read: if isAdmin();
     }
 
     // ── Settings ──

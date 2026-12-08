@@ -254,6 +254,17 @@ export interface BankDetails {
   updatedAt?: string;
 }
 
+/**
+ * Private per-user data stored at users/{uid}/private/details.
+ * Readable only by the owner and admins (never on the public profile document).
+ */
+export interface UserPrivateDetails {
+  email?: string;
+  bankDetails?: BankDetails;
+  studentIdCardUrl?: string | null;
+  verificationRejectionReason?: string | null;
+}
+
 export interface PayoutRecord {
   id: string;
   userId: string;

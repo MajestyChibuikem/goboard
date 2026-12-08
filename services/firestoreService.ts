@@ -20,6 +20,7 @@ import {
   setDoc,
   limit,
   documentId,
+  collectionGroup,
 } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db, auth } from './firebase';
@@ -38,6 +39,7 @@ import {
   CourseBountySummary,
   StudentVerificationStatus,
   BankDetails,
+  UserPrivateDetails,
   PayoutRecord,
   GitHubProfileData,
   ProjectGitHubMeta,
@@ -56,6 +58,62 @@ const examPapersCol = collection(db, 'examPapers');
 const courseBountiesCol = collection(db, 'courseBounties');
 const payoutsCol = collection(db, 'payouts');
 const campaignSubmissionsCol = collection(db, 'campaignSubmissions');
+
+// ─── Private user details (users/{uid}/private/details) ───
+// Email, bank details and student ID links live here, readable only by the owner and admins.
+
+export function userPrivateDetailsRef(uid: string) {
+  return doc(db, 'users', uid, 'private', 'details');
+}
+
+export async function getUserPrivateDetails(uid: string): Promise<UserPrivateDetails> {
+  try {
+    const snap = await getDoc(userPrivateDetailsRef(uid));
+    return snap.exists() ? (snap.data() as UserPrivateDetails) : {};
+  } catch (err) {
+    console.warn('getUserPrivateDetails failed:', err);
+    return {};
+  }
+}
+
+export function subscribeToUserPrivateDetails(
+  uid: string,
+  callback: (details: UserPrivateDetails) => void
+) {
+  return onSnapshot(
+    userPrivateDetailsRef(uid),
+    (snap) => callback(snap.exists() ? (snap.data() as UserPrivateDetails) : {}),
+    (err) => {
+      console.warn('subscribeToUserPrivateDetails error:', err);
+      callback({});
+    }
+  );
+}
+
+/** Admin only: every user's private details, keyed by uid. */
+export async function getAllUserPrivateDetails(): Promise<Map<string, UserPrivateDetails>> {
+  const map = new Map<string, UserPrivateDetails>();
+  try {
+    const snap = await getDocs(collectionGroup(db, 'private'));
+    snap.docs.forEach((d) => {
+      const uid = d.ref.parent.parent?.id;
+      if (uid && d.id === 'details') map.set(uid, d.data() as UserPrivateDetails);
+    });
+  } catch (err) {
+    console.warn('getAllUserPrivateDetails failed:', err);
+  }
+  return map;
+}
+
+/** Admin only: merges private details into a list of user records. */
+async function withPrivateDetails<T extends { uid: string }>(users: T[]): Promise<(T & UserPrivateDetails)[]> {
+  const details = await Promise.all(users.map((u) => getUserPrivateDetails(u.uid)));
+  return users.map((u, i) => ({
+    ...u,
+    ...details[i],
+    studentIdCardUrl: cleanOldFirebaseUrl(details[i].studentIdCardUrl ?? null),
+  }));
+}
 const campaignConfigDoc = doc(db, 'settings', 'campaignConfig');
 
 // ─── Helpers ───
@@ -983,10 +1041,13 @@ export async function uploadStudentIdCard(
   file: File
 ): Promise<string> {
   const imageUrl = await uploadToCloudinary(file);
+  await setDoc(
+    userPrivateDetailsRef(userId),
+    { studentIdCardUrl: imageUrl, verificationRejectionReason: null },
+    { merge: true }
+  );
   await updateDoc(doc(db, 'users', userId), {
-    studentIdCardUrl: imageUrl,
     verificationStatus: 'pending',
-    verificationRejectionReason: null,
   });
   return imageUrl;
 }
@@ -2113,10 +2174,9 @@ export function subscribeToPendingVerifications(callback: (users: any[]) => void
           uid: d.id,
           ...data,
           photoURL: cleanOldFirebaseUrl(data.photoURL),
-          studentIdCardUrl: cleanOldFirebaseUrl(data.studentIdCardUrl),
         };
       });
-      callback(users);
+      withPrivateDetails(users).then(callback).catch(() => callback(users));
     },
     (err) => {
       console.warn('subscribeToPendingVerifications error:', err);
@@ -2137,11 +2197,10 @@ export function subscribeToUsersWithGoCoins(callback: (users: any[]) => void) {
             uid: d.id,
             ...data,
             photoURL: cleanOldFirebaseUrl(data.photoURL),
-            studentIdCardUrl: cleanOldFirebaseUrl(data.studentIdCardUrl),
           };
         })
         .sort((a: any, b: any) => (b.goCoins || 0) - (a.goCoins || 0));
-      callback(users);
+      withPrivateDetails(users).then(callback).catch(() => callback(users));
     },
     (err) => {
       console.warn('subscribeToUsersWithGoCoins error:', err);
@@ -2176,8 +2235,12 @@ export async function updateStudentVerification(
   const userRef = doc(db, 'users', userId);
   await updateDoc(userRef, {
     verificationStatus: status,
-    verificationRejectionReason: rejectionReason || null,
   });
+  await setDoc(
+    userPrivateDetailsRef(userId),
+    { verificationRejectionReason: rejectionReason || null },
+    { merge: true }
+  );
 
   if (status === 'verified') {
     await createNotification({
@@ -2212,13 +2275,16 @@ export async function updateBankDetails(
   userId: string,
   bankDetails: BankDetails
 ): Promise<void> {
-  const userRef = doc(db, 'users', userId);
-  await updateDoc(userRef, {
-    bankDetails: {
-      ...bankDetails,
-      updatedAt: new Date().toISOString(),
+  await setDoc(
+    userPrivateDetailsRef(userId),
+    {
+      bankDetails: {
+        ...bankDetails,
+        updatedAt: new Date().toISOString(),
+      },
     },
-  });
+    { merge: true }
+  );
 }
 
 export async function updateDiscordProfile(
