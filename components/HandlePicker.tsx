@@ -96,7 +96,7 @@ export const HandlePicker: React.FC<HandlePickerProps> = ({
         </span>
       </div>
       <p className={`text-[11px] mt-1.5 ${message ? 'text-red-600 dark:text-red-400' : 'text-neutral-400'}`}>
-        {message || `Your public page: ${origin}/u/${normalizeHandle(value) || 'handle'}. You can't change it later.`}
+        {message || `Your page will be ${origin}/u/${normalizeHandle(value) || 'handle'} once you save. You can't change it after that.`}
       </p>
     </div>
   );
