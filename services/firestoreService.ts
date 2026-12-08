@@ -1,6 +1,14 @@
 import { mergeTechStack } from '../shared/techStack';
 import type { AwardedBadge } from '../shared/badges';
 import {
+  campaignFromData,
+  validateCampaign,
+  PUBLIC_CAMPAIGN_STATUSES,
+  LEGACY_CAMPAIGN_ID,
+  type Campaign,
+  type CampaignStatus,
+} from '../shared/campaigns';
+import {
   collection,
   doc,
   addDoc,
@@ -64,6 +72,7 @@ const examPapersCol = collection(db, 'examPapers');
 const courseBountiesCol = collection(db, 'courseBounties');
 const payoutsCol = collection(db, 'payouts');
 const campaignSubmissionsCol = collection(db, 'campaignSubmissions');
+const campaignsCol = collection(db, 'campaigns');
 
 // ─── Private user details (users/{uid}/private/details) ───
 // Email, bank details and student ID links live here, readable only by the owner and admins.
@@ -2718,13 +2727,94 @@ export function subscribeToTopGitHubBuilders(
   );
 }
 
-// ─── GoUni Prayer Book Redesign Campaign Submissions ───
+// ─── Campaigns (written in the admin editor) ───
+
+async function campaignTitleFor(campaignId?: string): Promise<string> {
+  try {
+    const snap = await getDoc(doc(campaignsCol, campaignId || LEGACY_CAMPAIGN_ID));
+    if (snap.exists()) return String(snap.data().title || 'the campaign');
+  } catch {
+    // fall through
+  }
+  return 'the campaign';
+}
+
+/**
+ * Live list of campaigns. Students see open, judging and closed ones; admins
+ * (includeHidden) also see drafts and archived ones.
+ */
+export function subscribeToCampaigns(
+  callback: (campaigns: Campaign[]) => void,
+  opts: { includeHidden?: boolean } = {}
+) {
+  const q = opts.includeHidden
+    ? query(campaignsCol)
+    : query(campaignsCol, where('status', 'in', PUBLIC_CAMPAIGN_STATUSES));
+  return onSnapshot(
+    q,
+    (snap) => callback(snap.docs.map((d) => campaignFromData(d.id, d.data()))),
+    (err) => {
+      console.warn('subscribeToCampaigns error:', err);
+      callback([]);
+    }
+  );
+}
+
+const toTimestamp = (iso: string) => (iso ? Timestamp.fromDate(new Date(iso)) : null);
+
+/**
+ * Creates or updates a campaign. A new campaign's id is its slug; creating one whose
+ * slug is already used fails instead of overwriting it.
+ */
+export async function saveCampaign(campaign: Campaign, adminUid: string, isNew: boolean): Promise<string> {
+  const problems = validateCampaign(campaign);
+  if (problems.length) throw new Error(problems[0]);
+
+  const id = isNew ? campaign.slug : campaign.id;
+  const ref = doc(campaignsCol, id);
+  const { id: _omit, updatedAt: _u, updatedBy: _b, ...rest } = campaign;
+  const data = {
+    ...rest,
+    title: rest.title.trim(),
+    tagline: rest.tagline.trim(),
+    rubric: rest.rubric.map((r) => ({ label: r.label.trim(), points: Number(r.points) || 0 })),
+    rewards: rest.rewards.map((r) => r.trim()).filter(Boolean),
+    opensAt: toTimestamp(rest.opensAt),
+    closesAt: toTimestamp(rest.closesAt),
+    judgingEndsAt: toTimestamp(rest.judgingEndsAt),
+    updatedAt: serverTimestamp(),
+    updatedBy: adminUid,
+  };
+
+  if (isNew) {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists()) throw new Error(`A campaign with the slug "${id}" already exists.`);
+      tx.set(ref, { ...data, createdAt: serverTimestamp() });
+    });
+  } else {
+    await setDoc(ref, data, { merge: true });
+  }
+  return id;
+}
+
+export async function setCampaignStatus(campaign: Campaign, status: CampaignStatus, adminUid: string): Promise<void> {
+  const problems = validateCampaign({ ...campaign, status });
+  if (problems.length) throw new Error(problems[0]);
+  await updateDoc(doc(campaignsCol, campaign.id), {
+    status,
+    updatedAt: serverTimestamp(),
+    updatedBy: adminUid,
+  });
+}
+
+// ─── Campaign submissions ───
 
 function campaignSubmissionFromDoc(docSnap: any): CampaignSubmission {
   const d = docSnap.data();
   return {
     id: docSnap.id,
-    campaignId: d.campaignId || 'prayer_book_s1',
+    campaignId: d.campaignId || LEGACY_CAMPAIGN_ID,
     authorUid: d.authorUid || '',
     displayName: d.displayName || 'Student',
     authorPhotoURL: cleanOldFirebaseUrl(d.authorPhotoURL) || null,
@@ -2748,6 +2838,7 @@ function campaignSubmissionFromDoc(docSnap: any): CampaignSubmission {
 }
 
 export async function submitCampaignDesign(params: {
+  campaign: Campaign;
   authorUid: string;
   displayName: string;
   authorPhotoURL?: string | null;
@@ -2758,18 +2849,19 @@ export async function submitCampaignDesign(params: {
   pitchSummary: string;
   screenshotFiles?: File[];
 }): Promise<string> {
-  // Check if user already submitted a pending/approved entry for prayer_book_s1
+  const { campaign } = params;
+  // One active entry per student per campaign.
   const existingQ = query(
     campaignSubmissionsCol,
     where('authorUid', '==', params.authorUid),
-    where('campaignId', '==', 'prayer_book_s1')
+    where('campaignId', '==', campaign.id)
   );
   const existingSnap = await getDocs(existingQ);
   const activeExisting = existingSnap.docs.find(
     (d) => d.data().status === 'pending' || d.data().status === 'approved' || d.data().status === 'winner'
   );
   if (activeExisting) {
-    throw new Error('You already have an active submission for the GoUni Prayer Book Redesign Campaign.');
+    throw new Error(`You already have an active entry for ${campaign.title}.`);
   }
 
   // Upload screenshots to Cloudinary if provided
@@ -2781,10 +2873,12 @@ export async function submitCampaignDesign(params: {
     }
   }
 
+  const teamSize = campaign.teamMode === 'solo' ? 'solo' : params.teamSize;
+
   // Resolve partnerUid if duo
   let partnerUid: string | null = null;
   const cleanPartner = (params.partnerUsername || '').replace(/^@/, '').trim();
-  if (params.teamSize === 'duo' && cleanPartner) {
+  if (teamSize === 'duo' && cleanPartner) {
     try {
       const ghQ = query(
         usersCol,
@@ -2804,13 +2898,13 @@ export async function submitCampaignDesign(params: {
   }
 
   const docRef = await addDoc(campaignSubmissionsCol, {
-    campaignId: 'prayer_book_s1',
+    campaignId: campaign.id,
     authorUid: params.authorUid,
     displayName: params.displayName,
     authorPhotoURL: params.authorPhotoURL || null,
-    teamSize: params.teamSize,
-    partnerUsername: params.teamSize === 'duo' && cleanPartner ? cleanPartner : null,
-    partnerUid: params.teamSize === 'duo' ? partnerUid : null,
+    teamSize,
+    partnerUsername: teamSize === 'duo' && cleanPartner ? cleanPartner : null,
+    partnerUid: teamSize === 'duo' ? partnerUid : null,
     repoUrl: params.repoUrl.trim(),
     figmaUrl: params.figmaUrl.trim(),
     pitchSummary: params.pitchSummary.trim(),
@@ -2827,29 +2921,38 @@ export async function submitCampaignDesign(params: {
 export function subscribeToCampaignSubmissions(
   callback: (submissions: CampaignSubmission[]) => void,
   filterStatus: 'approved_or_winner' | 'pending' | 'all' = 'approved_or_winner',
-  currentUserId?: string
+  currentUserId?: string,
+  campaignId?: string
 ) {
   let q;
   if (filterStatus === 'pending') {
     q = query(campaignSubmissionsCol, where('status', '==', 'pending'));
   } else if (filterStatus === 'all') {
     q = query(campaignSubmissionsCol, orderBy('createdAt', 'desc'));
+  } else if (campaignId) {
+    q = query(
+      campaignSubmissionsCol,
+      where('campaignId', '==', campaignId),
+      where('status', 'in', ['approved', 'winner'])
+    );
   } else {
     q = query(campaignSubmissionsCol, where('status', 'in', ['approved', 'winner']));
   }
+  const inCampaign = (s: CampaignSubmission) => !campaignId || s.campaignId === campaignId;
 
   const unsub = onSnapshot(
     q,
     async (snap) => {
-      const items = snap.docs.map(campaignSubmissionFromDoc);
+      const items = snap.docs.map(campaignSubmissionFromDoc).filter(inCampaign);
       // If currentUserId is provided and filterStatus is approved_or_winner, also include the user's own submission so they can see its status
       if (filterStatus === 'approved_or_winner' && currentUserId) {
         try {
           const ownQ = query(campaignSubmissionsCol, where('authorUid', '==', currentUserId));
           const ownSnap = await getDocs(ownQ);
           ownSnap.docs.forEach((d) => {
-            if (!items.some((x) => x.id === d.id)) {
-              items.push(campaignSubmissionFromDoc(d));
+            const own = campaignSubmissionFromDoc(d);
+            if (inCampaign(own) && !items.some((x) => x.id === d.id)) {
+              items.push(own);
             }
           });
         } catch {
@@ -2915,6 +3018,7 @@ export async function approveCampaignSubmission(
   const data = snap.data();
 
   await approveCampaignSubmissionOnServer(submissionId);
+  const title = await campaignTitleFor(data.campaignId);
 
   if (data.authorUid) {
     await createNotification({
@@ -2923,8 +3027,8 @@ export async function approveCampaignSubmission(
       triggerUid: adminUid,
       triggerDisplayName: 'GoBoard Campaign',
       projectId: submissionId,
-      projectTitle: 'GoUni Prayer Book Redesign',
-      message: '🎉 Your GoUni Prayer Book redesign submission is approved and live in the Showcase! (+50 XP)',
+      projectTitle: title,
+      message: `🎉 Your ${title} entry is approved and live in the showcase! (+50 XP)`,
       previewText: data.pitchSummary?.slice(0, 100) || 'View in Campaign Hub',
       viewedAt: null,
       link: { type: 'campaign', id: submissionId },
@@ -2942,6 +3046,7 @@ export async function rejectCampaignSubmission(
   if (!snap.exists()) throw new Error('Submission not found');
   const data = snap.data();
 
+  const title = await campaignTitleFor(data.campaignId);
   await updateDoc(subRef, {
     status: 'rejected',
     rejectionReason: reason.trim() || 'Did not meet design brief requirements.',
@@ -2956,8 +3061,8 @@ export async function rejectCampaignSubmission(
       triggerUid: adminUid,
       triggerDisplayName: 'GoBoard Campaign',
       projectId: submissionId,
-      projectTitle: 'GoUni Prayer Book Redesign',
-      message: 'Your GoUni Prayer Book redesign submission needs revision.',
+      projectTitle: title,
+      message: `Your ${title} entry needs revision.`,
       previewText: reason.trim() || 'Check the Campaign Hub for feedback.',
       viewedAt: null,
       link: { type: 'campaign', id: submissionId },

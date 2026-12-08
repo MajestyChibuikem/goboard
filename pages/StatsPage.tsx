@@ -18,6 +18,7 @@ import {
 import { getPlatformStats, PlatformStats } from '../services/telemetryService';
 import { Button } from '../components/Button';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { VisitStats } from '../components/VisitStats';
 
 export const StatsPage: React.FC = () => {
   const [stats, setStats] = useState<PlatformStats | null>(null);
@@ -344,6 +345,8 @@ export const StatsPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              <VisitStats />
 
               {/* ── Institution Proof Callout for Leadership & VC ── */}
               <div className="p-6 rounded-3xl bg-neutral-900 text-white dark:bg-neutral-850 dark:border dark:border-neutral-800 shadow-md">

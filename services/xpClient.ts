@@ -276,9 +276,10 @@ export async function runQuestChecker(questId: QuestId) {
   return data;
 }
 
-export async function validateCampaignRepo(repoUrl: string, figmaUrl: string) {
+export async function validateCampaignRepo(campaignId: string, repoUrl: string, figmaUrl: string) {
   const { response, data } = await postQuestCheck({
     action: 'validate_campaign_repo',
+    campaignId,
     repoUrl,
     figmaUrl,
   });
@@ -669,7 +670,7 @@ export async function fetchAdminXpHistoryAudit(): Promise<{
           id: lid,
           amount: CLIENT_XP_VALUES.CAMPAIGN_SUBMISSION_APPROVED,
           category: 'PROJECT_APPROVE',
-          title: 'Prayer Book Campaign Submission Approved',
+          title: 'Campaign Entry Approved',
           detail: lid,
           defaultTimestamp: joinedIso,
           isCredited: true,

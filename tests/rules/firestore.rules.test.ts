@@ -17,6 +17,7 @@ import {
   serverTimestamp,
   increment,
   arrayUnion,
+  Timestamp,
 } from 'firebase/firestore';
 
 // Runs against the Firestore emulator: `npm run test:rules`
@@ -402,5 +403,124 @@ describe('academic level and badges', () => {
   it('pioneers are public and server-written', async () => {
     await assertSucceeds(getDoc(doc(anon(), 'pioneers', '100_level')));
     await assertFails(setDoc(doc(as(ALICE), 'pioneers', '100_level'), { uid: ALICE }));
+  });
+});
+
+// ── Campaigns ──
+
+const DAY = 24 * 60 * 60 * 1000;
+const campaignDoc = (over: Record<string, unknown> = {}) => ({
+  slug: 'break-build',
+  season: 1,
+  title: 'Break Build',
+  tagline: 'Build something over the break',
+  briefMarkdown: '## Brief',
+  rubric: [{ label: 'UX', points: 100 }],
+  rewards: [],
+  minXp: 100,
+  teamMode: 'solo_or_duo',
+  linkLabel: 'Demo link',
+  minReadmeWords: 80,
+  status: 'open',
+  opensAt: Timestamp.fromMillis(Date.now() - DAY),
+  closesAt: Timestamp.fromMillis(Date.now() + 7 * DAY),
+  judgingEndsAt: Timestamp.fromMillis(Date.now() + 14 * DAY),
+  ...over,
+});
+
+const entry = (uid: string, over: Record<string, unknown> = {}) => ({
+  campaignId: 'break-build',
+  authorUid: uid,
+  displayName: 'Student',
+  teamSize: 'solo',
+  repoUrl: 'https://github.com/a/b',
+  figmaUrl: 'https://example.com',
+  pitchSummary: 'A pitch that is long enough to count.',
+  screenshots: [],
+  likes: 0,
+  votedUserIds: [],
+  status: 'pending',
+  createdAt: serverTimestamp(),
+  ...over,
+});
+
+async function seedCampaign(over: Record<string, unknown> = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'campaigns', 'break-build'), campaignDoc(over));
+  });
+}
+
+describe('campaigns', () => {
+  it('students see published campaigns but not drafts', async () => {
+    await seedCampaign();
+    await assertSucceeds(getDoc(doc(anon(), 'campaigns', 'break-build')));
+    await seedCampaign({ status: 'draft' });
+    await assertFails(getDoc(doc(as(ALICE), 'campaigns', 'break-build')));
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'campaigns', 'break-build')));
+  });
+
+  it('only admins write campaigns, and published ones need dates', async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'campaigns', 'break-build'), campaignDoc()));
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'campaigns', 'break-build'), campaignDoc()));
+    await assertSucceeds(
+      setDoc(doc(as(ADMIN), 'campaigns', 'draft-one'), campaignDoc({ slug: 'draft-one', status: 'draft', opensAt: null, closesAt: null, judgingEndsAt: null }))
+    );
+    await assertFails(
+      setDoc(doc(as(ADMIN), 'campaigns', 'bad-dates'), campaignDoc({ slug: 'bad-dates', opensAt: null }))
+    );
+    await assertFails(
+      setDoc(
+        doc(as(ADMIN), 'campaigns', 'backwards'),
+        campaignDoc({ slug: 'backwards', closesAt: Timestamp.fromMillis(Date.now() - 2 * DAY) })
+      )
+    );
+  });
+
+  it('accepts entries only while the campaign is open', async () => {
+    await seedCampaign();
+    await assertSucceeds(setDoc(doc(as(ALICE), 'campaignSubmissions', 's1'), entry(ALICE)));
+
+    await seedCampaign({ opensAt: Timestamp.fromMillis(Date.now() - 2 * DAY), closesAt: Timestamp.fromMillis(Date.now() - 1000) });
+    await assertFails(setDoc(doc(as(BOB), 'campaignSubmissions', 's2'), entry(BOB)));
+
+    await seedCampaign({ status: 'judging' });
+    await assertFails(setDoc(doc(as(BOB), 'campaignSubmissions', 's3'), entry(BOB)));
+  });
+
+  it('enforces the campaign XP and team rules', async () => {
+    await seedCampaign({ minXp: 500 });
+    await assertFails(setDoc(doc(as(ALICE), 'campaignSubmissions', 's1'), entry(ALICE)));
+
+    await seedCampaign({ teamMode: 'solo' });
+    await assertFails(setDoc(doc(as(ALICE), 'campaignSubmissions', 's2'), entry(ALICE, { teamSize: 'duo' })));
+    await assertSucceeds(setDoc(doc(as(ALICE), 'campaignSubmissions', 's3'), entry(ALICE)));
+  });
+
+  it('rejects entries for campaigns that do not exist', async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'campaignSubmissions', 's1'), entry(ALICE, { campaignId: 'missing' })));
+  });
+
+  it('locks voting once entries close', async () => {
+    await seedCampaign();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'campaignSubmissions', 's1'), { ...entry(BOB), status: 'approved', createdAt: 'x' });
+    });
+    await assertSucceeds(
+      updateDoc(doc(as(ALICE), 'campaignSubmissions', 's1'), { likes: 1, votedUserIds: arrayUnion(ALICE) })
+    );
+
+    await seedCampaign({ status: 'judging' });
+    await assertFails(
+      updateDoc(doc(as('carol'), 'campaignSubmissions', 's1'), { likes: 2, votedUserIds: arrayUnion('carol') })
+    );
+  });
+});
+
+describe('visit analytics', () => {
+  it('daily totals are public and server-written; sessions are private', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'analyticsDaily', '2026-12-08')));
+    await assertFails(setDoc(doc(as(ALICE), 'analyticsDaily', '2026-12-08'), { visits: 999 }));
+    await assertFails(getDoc(doc(anon(), 'analyticsSessions', '2026-12-08_abc')));
+    await assertFails(setDoc(doc(as(ALICE), 'analyticsSessions', '2026-12-08_abc'), { count: 0 }));
   });
 });

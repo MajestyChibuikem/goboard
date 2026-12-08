@@ -5,6 +5,7 @@ import { Project, Category, BoardNotice, CampaignConfig, SortOption } from '../t
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectGridSkeleton } from '../components/Skeleton';
 import { CampaignBanner, CampaignHubTab } from '../components/CampaignBanner';
+import type { Campaign } from '../shared/campaigns';
 import { Button } from '../components/Button';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -67,6 +68,7 @@ export interface HomeContext {
   userFavorites: Set<string>;
   handleToggleFavorite: (e: React.MouseEvent, projectId: string) => void;
   campaignConfig: CampaignConfig;
+  activeCampaign: Campaign | null;
   openCampaignHub: (tab?: CampaignHubTab) => void;
   isCampaignHubOpen?: boolean;
   setIsCampaignHubOpen?: (open: boolean) => void;
@@ -95,6 +97,7 @@ const HomePage: React.FC = () => {
     userFavorites,
     handleToggleFavorite,
     campaignConfig,
+    activeCampaign,
     openCampaignHub,
     searchQuery,
     setSearchQuery,
@@ -293,6 +296,7 @@ const HomePage: React.FC = () => {
         {campaignConfig && (
           <CampaignBanner
             campaignConfig={campaignConfig}
+            campaign={activeCampaign}
             onOpenCampaignHub={openCampaignHub}
             onOpenPaydaySetup={() => requireAuth(() => navigate('/profile?tab=wallet'))}
             onOpenSubmitModal={() => requireAuth(() => setIsSubmitModalOpen(true))}

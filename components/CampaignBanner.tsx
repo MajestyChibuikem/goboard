@@ -3,6 +3,8 @@ import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CampaignConfig, Project } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { campaignPhase, rubricTotal, type Campaign } from '../shared/campaigns';
+import { CampaignCountdown, PHASE_LABEL, useNow } from './CampaignCountdown';
 import {
   ChevronRight,
   ChevronUp,
@@ -21,6 +23,8 @@ export type CampaignHubTab = 'quests' | 'upload' | 'tracker' | 'submissions';
 
 interface CampaignBannerProps {
   campaignConfig: CampaignConfig;
+  /** The featured campaign from the admin editor, or null when none is published. */
+  campaign: Campaign | null;
   onOpenCampaignHub: (tab?: CampaignHubTab) => void;
   onOpenPaydaySetup: () => void;
   onOpenSubmitModal?: () => void;
@@ -31,6 +35,7 @@ interface CampaignBannerProps {
 
 export const CampaignBanner: React.FC<CampaignBannerProps> = ({
   campaignConfig,
+  campaign,
   onOpenCampaignHub,
   onConnectGitHub,
   projects = [],
@@ -53,11 +58,15 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
   const isQuest2Done = completedQuests.includes('quest_2_shell_basics');
   const activeQuestsDoneCount = ACTIVE_QUESTS.filter((q) => completedQuests.includes(q.id)).length;
 
+  const now = useNow(60_000);
+  const phase = campaign ? campaignPhase(campaign, now) : null;
+  const minXp = campaign?.minXp ?? 100;
   const userXp = profile?.xp || 0;
-  const hasRequiredXp = userXp >= 100;
+  const hasRequiredXp = userXp >= minXp;
   const isCampaignUnlocked = hasRequiredXp || (Boolean(profile?.isAdmin) && adminPreviewUnlocked);
-  const campaignXpPercent = Math.min(100, Math.round((userXp / 100) * 100));
-  const xpRemaining = Math.max(0, 100 - userXp);
+  const campaignXpPercent = minXp > 0 ? Math.min(100, Math.round((userXp / minXp) * 100)) : 100;
+  const xpRemaining = Math.max(0, minXp - userXp);
+  const seasonLabel = `Season ${String(campaign?.season ?? campaignConfig.seasonNumber ?? 1).padStart(2, '0')}`;
 
   if (!campaignConfig.isActive) {
     return null;
@@ -78,18 +87,20 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="text-[11px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 shrink-0">
-                Season 01
+                {seasonLabel}
               </span>
               <span className="text-xs sm:text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                 {activeView === 'quests'
                   ? `Quests (${activeQuestsDoneCount}/${ACTIVE_QUESTS.length} completed)`
+                  : !campaign
+                  ? 'No campaign running right now'
                   : isCampaignUnlocked
-                  ? 'The GoUni Prayer Book Campaign'
-                  : 'Campaign (Unlocks at 100 XP)'}
+                  ? campaign.title
+                  : `Campaign (Unlocks at ${minXp} XP)`}
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
                 <span>•</span>
-                <span>{userXp} / 100 XP</span>
+                <span>{userXp} / {minXp} XP</span>
               </span>
             </div>
 
@@ -162,7 +173,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
               <div className="flex items-center gap-3 ml-auto">
                 <div className="flex items-center gap-2.5">
                   <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tabular-nums">
-                    <strong className="font-semibold text-neutral-900 dark:text-neutral-100">{userXp}</strong> / 100 XP
+                    <strong className="font-semibold text-neutral-900 dark:text-neutral-100">{userXp}</strong> / {minXp} XP
                   </span>
                   <div className="w-20 h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden hidden sm:block">
                     <div
@@ -203,13 +214,17 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                     <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
                       <div className="space-y-2">
                         <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
-                          Season 01 · Technical Curriculum
+                          {seasonLabel} · Technical Curriculum
                         </div>
                         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
                           Git &amp; Terminal Quests
                         </h2>
                         <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                          Push real code and shell scripts to your public <code className="font-mono text-xs text-neutral-700 dark:text-neutral-300">GoQuests</code> repository. Reach <strong className="font-semibold text-neutral-700 dark:text-neutral-200">100 XP</strong> to unlock the Season 1 Campaign.
+                          Push real code and shell scripts to your public <code className="font-mono text-xs text-neutral-700 dark:text-neutral-300">GoQuests</code> repository. {campaign ? (
+                            <>
+                              {' '}Reach <strong className="font-semibold text-neutral-700 dark:text-neutral-200">{minXp} XP</strong> to unlock the campaign.
+                            </>
+                          ) : null}
                         </p>
                       </div>
 
@@ -341,20 +356,30 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.18 }}
                   >
-                    {!isCampaignUnlocked ? (
-                      // LOCKED STATE — No spoilers about Prayer Book or Design
+                    {!campaign ? (
+                      <div className="py-6 text-center space-y-1.5">
+                        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                          {seasonLabel} · Campaign
+                        </div>
+                        <h2 className="text-lg font-bold text-neutral-900 dark:text-white">No campaign running right now</h2>
+                        <p className="text-[13px] text-neutral-500 dark:text-neutral-400 max-w-md mx-auto">
+                          Keep earning XP with quests. The next campaign will show up here as soon as it's announced.
+                        </p>
+                      </div>
+                    ) : !isCampaignUnlocked ? (
+                      // LOCKED STATE — no spoilers about the campaign itself
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                         <div className="lg:col-span-6 space-y-4">
                           <div className="space-y-2">
                             <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
                               <Lock className="w-3 h-3" />
-                              <span>Season 01 · Campaign</span>
+                              <span>{seasonLabel} · Campaign</span>
                             </div>
                             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
-                              Unlocks at 100 XP
+                              Unlocks at {minXp} XP
                             </h2>
                             <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                              The Season 1 Campaign brief, rules, and submission portal are locked until you reach 100 XP. You need <strong className="font-semibold text-neutral-800 dark:text-neutral-200">{xpRemaining} more XP</strong> to unlock access.
+                              The campaign brief, rules and entry form are locked until you reach {minXp} XP. You need <strong className="font-semibold text-neutral-800 dark:text-neutral-200">{xpRemaining} more XP</strong> to unlock access.
                             </p>
                           </div>
 
@@ -388,7 +413,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                               Qualification Progress
                             </span>
                             <span className="font-mono font-semibold text-neutral-900 dark:text-white tabular-nums">
-                              {userXp} / 100 XP
+                              {userXp} / {minXp} XP
                             </span>
                           </div>
 
@@ -422,13 +447,13 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                         </div>
                       </div>
                     ) : (
-                      // UNLOCKED STATE (>= 100 XP or Admin Preview)
+                      // UNLOCKED STATE (enough XP, or Admin Preview)
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                         <div className="lg:col-span-7 space-y-4">
                           <div className="space-y-2">
                             <div className="flex items-center gap-2">
                               <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                                Season 01 · Campaign Unlocked
+                                {seasonLabel} · {phase ? PHASE_LABEL[phase] : 'Campaign'}
                               </span>
                               {!hasRequiredXp && profile?.isAdmin && (
                                 <button
@@ -441,21 +466,32 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                               )}
                             </div>
                             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
-                              The GoUni Prayer Book Redesign
+                              {campaign.title}
                             </h2>
-                            <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                              Reimagine the official Godfrey Okoye University Prayer Book into a clean, distraction-free mobile experience. Compete solo or as a duo—judged on UX problem solving, typography, prototype clarity, and student votes.
-                            </p>
+                            {campaign.tagline && (
+                              <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed">{campaign.tagline}</p>
+                            )}
+                            <CampaignCountdown campaign={campaign} className="text-xs font-semibold text-neutral-700 dark:text-neutral-300" />
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => onOpenCampaignHub('upload')}
-                              className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-xs transition-colors cursor-pointer"
-                            >
-                              Submit Entry
-                            </button>
+                            {phase === 'closed' ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCampaignHub('submissions')}
+                                className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-xs transition-colors cursor-pointer"
+                              >
+                                Ended. See winners
+                              </button>
+                            ) : phase === 'open' ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCampaignHub('upload')}
+                                className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-xs transition-colors cursor-pointer"
+                              >
+                                Submit Entry
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => onOpenCampaignHub('tracker')}
@@ -473,30 +509,24 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                           </div>
                         </div>
 
-                        <div className="lg:col-span-5 rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950/40 p-4 space-y-2.5">
-                          <div className="flex items-center justify-between text-xs font-semibold text-neutral-900 dark:text-white pb-1 border-b border-neutral-200/70 dark:border-neutral-800">
-                            <span>100-Point Rubric</span>
-                            <span className="text-[11px] font-normal text-neutral-500">Solo or Duo</span>
-                          </div>
-                          <div className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
-                            <div className="flex justify-between">
-                              <span>UX Problem Solving</span>
-                              <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-200">35 pts</span>
+                        {campaign.rubric.length > 0 && (
+                          <div className="lg:col-span-5 rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950/40 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between text-xs font-semibold text-neutral-900 dark:text-white pb-1 border-b border-neutral-200/70 dark:border-neutral-800">
+                              <span>{rubricTotal(campaign.rubric)}-Point Rubric</span>
+                              <span className="text-[11px] font-normal text-neutral-500">
+                                {campaign.teamMode === 'solo' ? 'Solo only' : 'Solo or Duo'}
+                              </span>
                             </div>
-                            <div className="flex justify-between">
-                              <span>Visual Craft &amp; Typography</span>
-                              <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-200">25 pts</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Prototype &amp; README Pitch</span>
-                              <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-200">20 pts</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Campus Community Votes</span>
-                              <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-200">20 pts</span>
+                            <div className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                              {campaign.rubric.map((r, i) => (
+                                <div key={i} className="flex justify-between gap-3">
+                                  <span>{r.label}</span>
+                                  <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-200 shrink-0">{r.points} pts</span>
+                                </div>
+                              ))}
                             </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     )}
                   </motion.div>

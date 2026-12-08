@@ -1,6 +1,7 @@
-import { collection, limit, onSnapshot, query } from 'firebase/firestore';
+import { collection, documentId, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { computePlatformStats, type PlatformStats } from '../shared/platformStats';
+import { analyticsDayFromData, lastDays, summarizeVisits } from '../shared/telemetry';
 
 export type { PlatformStats };
 
@@ -51,4 +52,18 @@ export function subscribeToPlatformStatsLive(
     unsubUsers();
     unsubProjects();
   };
+}
+
+export type VisitSummary = ReturnType<typeof summarizeVisits>;
+
+/** Visit counters for the last `days` days (Lagos time), from GoBoard's own tracker. */
+export async function getVisitSummary(days = 30): Promise<VisitSummary> {
+  const range = lastDays(days);
+  const snap = await getDocs(
+    query(collection(db, 'analyticsDaily'), where(documentId(), '>=', range[0]), limit(days + 1))
+  );
+  return summarizeVisits(
+    snap.docs.map((d) => analyticsDayFromData(d.id, d.data())),
+    range
+  );
 }

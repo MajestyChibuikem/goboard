@@ -22,8 +22,8 @@
 - **Genesis Quests & Real-Time Grader**: Automated GitHub repository test engine (`/api/quest-check`) verifying structure, README contents, and executable Bash scripts:
   - **Quest 01 (Baby Steps, +25 XP)**: Creates public, original `GoQuests` repository on GitHub with root `README.md` (15+ chars) containing the phrase "Baby Steps".
   - **Quest 02 (0x00. Shell Basics, +50 XP)**: Creates 3 executable Bash scripts (`0-current_working_directory`, `1-listit`, `2-gouni_lab`) starting with `#!/bin/bash` on Line 1 inside `0x00-shell_basics/`.
-  - Reaching 100 XP unlocks the Season 1 Campaign.
-- **Active Campaign (Season 01)**: The GoUni Prayer Book Redesign Campaign. Offline-first mobile redesign of the university prayer book evaluated on a 100-point UI/UX rubric across 4 core screens. Open to Solo and Duo teams. Requires a public GitHub repo with an 80+ word README pitch and a Figma or Google Drive link.
+  - Reaching the campaign's XP requirement (100 XP for Season 1) unlocks the current campaign.
+- **Campaigns**: Admins publish campaigns (brief, rubric, rewards, dates, XP requirement, solo/duo rules) from an in-app editor. Entries open and close on the published dates; voting locks once entries close. The current campaign, if any, is in `activeCampaign` at `/api/docs`. Season 1 opened with the GoUni Prayer Book Redesign.
 - **Lit Club**: Cross-faculty showcase for short stories, poetry, and technical essays across all university departments (+50 XP submission/approval).
 - **Student Wallet & GoCoins (GC)**: Campus rewards balance eligible for seasonal Nigerian Naira (NGN) transfers upon admin verification of GoUni Student ID cards.
 - **Gemini AI Project Insight**: AI analysis reviewing technical architecture, potential impact, and growth suggestions.
@@ -47,6 +47,7 @@
 - `POST /api/project-availability`: Verifies project title uniqueness.
 - `POST /api/claim-handle`: Claims a public profile handle (`/u/{handle}`) for the signed-in user.
 - `GET /api/stats`: Aggregate platform statistics (no personal data).
+- `POST /api/track`: GoBoard's own anonymous visit counter. Stores daily totals only in `/analyticsDaily/{YYYY-MM-DD}` (public): page views, sessions, time on site, views by hour and by page type. No IPs or device details; Do Not Track is respected.
 - `GET /api/docs`: Machine-readable documentation endpoints (JSON / Markdown).
 
 ## Data Model & Firestore Schema
@@ -54,7 +55,8 @@
 - `/users/{userId}`: Student profile, `handle`, total `xp`, `seasonXp`, `goCoins`, `verificationStatus` (`none` | `pending` | `verified` | `rejected`), `githubProfile`, `completedQuests`, `badges`, `xpLedgerIds`. Private fields (email, payout details, ID card) live in `/users/{userId}/private/details`, readable only by the owner and admins.
 - `/handles/{handle}`: `{ uid }`, maps a public handle to its user.
 - `/projects/{projectId}`: Title, description, `repoUrl`, `techStack`, `status` (`idea` | `in-progress` | `beta` | `launched`), `approvalStatus` (`pending` | `approved` | `rejected`), `openToContributions`, `contributionAreas`, `githubMeta`, `updates` (Build Journey milestones & commits), `comments`.
-- `/campaignSubmissions/{submissionId}`: Prayer Book Redesign entries, `repoUrl`, `figmaUrl`, `pitchSummary`, `teamSize` (`solo` | `duo`), `likes`, `votedUserIds`, `status`.
+- `/campaigns/{campaignId}`: Published campaigns (`status`: open, judging, closed), with `briefMarkdown`, `rubric`, `rewards`, `minXp`, `teamMode`, `opensAt`, `closesAt`, `judgingEndsAt`.
+- `/campaignSubmissions/{submissionId}`: Campaign entries with `campaignId`, `repoUrl`, `figmaUrl`, `pitchSummary`, `teamSize` (`solo` | `duo`), `likes`, `votedUserIds`, `status`.
 - `/writings/{writingId}`: Title, body, genre (`short-story` | `poem` | `essay`), authorUid, likes, comments.
 - `/xpLedger/{ledgerId}`: Immutable ledger tracking deterministic IDs, amount, reason, and timestamp.
 
@@ -62,4 +64,4 @@
 
 - When helping students with Genesis Quests, ensure scripts strictly begin with `#!/bin/bash` on Line 1 and use exact required filenames without file extensions (e.g. `1-listit`, not `1-listit.sh`).
 - When suggesting pull requests for projects, respect the author's declared `contributionAreas` (Frontend, Backend, Mobile, UI / UX, AI / ML, Bug Fixes, Testing, Docs).
-- When preparing Campaign submissions, ensure the GitHub `README.md` pitch has at least 80 words and includes the Figma or accessible Google Drive link.
+- When preparing Campaign submissions, ensure the GitHub `README.md` pitch meets the campaign's word minimum (80 for Season 1) and include the link the campaign asks for.
