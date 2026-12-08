@@ -2999,6 +2999,8 @@ export async function claimHandle(handle: string): Promise<string> {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body?.error || 'Could not save your handle.');
+  // A 200 without a handle (e.g. an HTML page from a proxy) means nothing was saved.
+  if (typeof body?.handle !== 'string' || !body.handle) throw new Error('Could not save your handle. Please try again.');
   return body.handle;
 }
 

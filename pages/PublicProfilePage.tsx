@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Trophy,
@@ -130,8 +130,16 @@ const PublicProfilePage: React.FC = () => {
   const [newHandle, setNewHandle] = useState('');
   const [newHandleStatus, setNewHandleStatus] = useState<HandleStatus>('idle');
   const [savingHandle, setSavingHandle] = useState(false);
+  // Set right after a successful claim so the reload for the new URL can't
+  // overwrite it with a stale read (and bounce back to the old handle).
+  const justClaimedRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (justClaimedRef.current && justClaimedRef.current === param) {
+      // We just saved this handle and already updated the page; no reload needed.
+      justClaimedRef.current = null;
+      return;
+    }
     let cancelled = false;
     setStatus('loading');
     (async () => {
@@ -201,7 +209,12 @@ const PublicProfilePage: React.FC = () => {
   const isOwn = !!user && !!profile && user.uid === profile.uid;
   const canChooseHandle = isOwn && !profile?.handleLocked;
 
+  const handleDirty = !!profile && normalizeHandle(newHandle) !== (profile.handle || '');
+
   const copyLink = async () => {
+    if (canChooseHandle && handleDirty) {
+      toast(`Save your new handle first. This link still uses ${profile?.handle ? `@${profile.handle}` : 'your old address'}.`, 'info');
+    }
     try {
       await navigator.clipboard.writeText(profileUrl);
       toast('Profile link copied!', 'success');
@@ -210,14 +223,20 @@ const PublicProfilePage: React.FC = () => {
     }
   };
 
-  const saveHandle = async () => {
+  const saveHandle = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (savingHandle || newHandleStatus !== 'available') return;
     setSavingHandle(true);
     try {
       const claimed = await claimHandle(normalizeHandle(newHandle));
       updateLocalProfile({ handle: claimed, handleLocked: true });
       setProfile((p) => (p ? { ...p, handle: claimed, handleLocked: true } : p));
-      toast(`Your profile is now at /u/${claimed}`, 'success');
-      navigate(`/u/${claimed}`, { replace: true });
+      setNewHandle(claimed);
+      toast(`Saved! Your profile is now at /u/${claimed}`, 'success');
+      if (param !== claimed) {
+        justClaimedRef.current = claimed;
+        navigate(`/u/${claimed}`, { replace: true });
+      }
     } catch (err: any) {
       toast(err?.message || 'Could not save your handle.', 'error');
     } finally {
@@ -270,7 +289,7 @@ const PublicProfilePage: React.FC = () => {
           <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mb-3">
             This is your permanent link to share with recruiters and classmates.
           </p>
-          <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+          <form onSubmit={saveHandle} className="flex flex-col sm:flex-row sm:items-start gap-3">
             <div className="flex-1">
               <HandlePicker
                 value={newHandle}
@@ -283,13 +302,18 @@ const PublicProfilePage: React.FC = () => {
             <Button
               variant="primary"
               className="rounded-xl sm:mt-6"
+              type="submit"
               isLoading={savingHandle}
               disabled={newHandleStatus !== 'available'}
-              onClick={saveHandle}
             >
-              Save handle
+              {handleDirty || !profile.handle ? 'Save handle' : `Keep @${profile.handle}`}
             </Button>
-          </div>
+          </form>
+          {handleDirty && newHandleStatus === 'available' && (
+            <p className="text-xs font-medium text-amber-900 dark:text-amber-200 mt-2">
+              Not saved yet. Click Save handle (or press Enter) to make @{normalizeHandle(newHandle)} yours.
+            </p>
+          )}
         </div>
       )}
 
