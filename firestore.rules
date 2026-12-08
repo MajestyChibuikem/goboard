@@ -529,8 +529,8 @@ service cloud.firestore {
     match /campaigns/{campaignId} {
       allow read: if resource.data.status in ['open', 'judging', 'closed'] || isAdmin();
       allow create, update: if isAdmin() && validCampaign(request.resource.data);
-      // Only unpublished drafts can be deleted; anything students saw is archived instead.
-      allow delete: if isAdmin() && resource.data.status == 'draft';
+      // Live campaigns can't be deleted by accident: archive (or unpublish) one first.
+      allow delete: if isAdmin() && resource.data.status in ['draft', 'archived'];
     }
 
     match /campaignSubmissions/{submissionId} {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, Eye, Pencil, Save, Loader2, Megaphone, Gavel, Lock, Archive, FileEdit } from 'lucide-react';
+import { Plus, Trash2, Eye, Pencil, Save, Loader2, Megaphone, Gavel, Lock, Archive, FileEdit, AlertTriangle } from 'lucide-react';
 import {
   campaignPhase,
   emptyCampaign,
@@ -9,7 +9,13 @@ import {
   type Campaign,
   type CampaignStatus,
 } from '../../shared/campaigns';
-import { subscribeToCampaigns, saveCampaign, setCampaignStatus } from '../../services/firestoreService';
+import {
+  subscribeToCampaigns,
+  saveCampaign,
+  setCampaignStatus,
+  countCampaignEntries,
+  deleteCampaign,
+} from '../../services/firestoreService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../Toast';
 import { SimpleMarkdown } from '../SimpleMarkdown';
@@ -63,6 +69,8 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
   const [slugTouched, setSlugTouched] = useState(false);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Delete confirmation: null = closed; entries = null while counting.
+  const [deleting, setDeleting] = useState<{ entries: number | null; withEntries: boolean } | null>(null);
 
   useEffect(() => subscribeToCampaigns(setCampaigns, { includeHidden: true }), []);
 
@@ -86,6 +94,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
     setIsNew(false);
     setSlugTouched(true);
     setPreview(false);
+    setDeleting(null);
     onSelect?.(c.id);
   };
 
@@ -97,6 +106,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
     setIsNew(true);
     setSlugTouched(false);
     setPreview(false);
+    setDeleting(null);
     onSelect?.(null);
   };
 
@@ -139,6 +149,37 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
       toast(`Campaign is now ${status}.`, 'success');
     } catch (err: any) {
       toast(err?.message || 'Could not change the status.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const askDelete = async () => {
+    if (!draft || isNew) return;
+    setDeleting({ entries: null, withEntries: false });
+    try {
+      const entries = await countCampaignEntries(draft.id);
+      setDeleting((d) => (d ? { ...d, entries } : d));
+    } catch {
+      setDeleting((d) => (d ? { ...d, entries: -1 } : d));
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!draft || !deleting) return;
+    setBusy(true);
+    try {
+      const removed = await deleteCampaign(draft, { withEntries: deleting.withEntries });
+      toast(
+        removed ? `Campaign and ${removed} entr${removed === 1 ? 'y' : 'ies'} deleted.` : 'Campaign deleted.',
+        'success'
+      );
+      setDraft(null);
+      setSelectedId(null);
+      setDeleting(null);
+      onSelect?.(null);
+    } catch (err: any) {
+      toast(err?.message || 'Could not delete the campaign.', 'error');
     } finally {
       setBusy(false);
     }
@@ -515,9 +556,74 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                         onClick={() => changeStatus('draft', 'Unpublish this campaign and hide it from students?')}
                       />
                     )}
+                    {(draft.status === 'draft' || draft.status === 'archived') ? (
+                      <button
+                        type="button"
+                        onClick={askDelete}
+                        disabled={busy || !!deleting}
+                        className="ml-auto px-3 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    ) : (
+                      <span className="ml-auto text-[11px] text-neutral-400">Archive a campaign to delete it.</span>
+                    )}
                   </>
                 )}
               </div>
+
+              {deleting && (
+                <div className="p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 space-y-3">
+                  <div className="flex items-start gap-2 text-sm text-red-800 dark:text-red-200">
+                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <div>
+                      <div className="font-semibold">Delete "{draft.title || draft.id}" permanently?</div>
+                      <div className="text-xs mt-0.5">This can't be undone.</div>
+                    </div>
+                  </div>
+                  {deleting.entries === null ? (
+                    <div className="text-xs text-red-700 dark:text-red-300 inline-flex items-center gap-1.5">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Counting its entries...
+                    </div>
+                  ) : deleting.entries > 0 ? (
+                    <label className="flex items-start gap-2 text-xs text-red-800 dark:text-red-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={deleting.withEntries}
+                        onChange={(e) => setDeleting({ ...deleting, withEntries: e.target.checked })}
+                      />
+                      <span>
+                        Also delete its {deleting.entries} entr{deleting.entries === 1 ? 'y' : 'ies'}. Otherwise they stay in the
+                        entry list below, no longer attached to a campaign. Badges and XP already earned are kept either way.
+                      </span>
+                    </label>
+                  ) : deleting.entries === 0 ? (
+                    <div className="text-xs text-red-700 dark:text-red-300">It has no entries.</div>
+                  ) : (
+                    <div className="text-xs text-red-700 dark:text-red-300">Couldn't count its entries; they will be kept.</div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={confirmDelete}
+                      disabled={busy || deleting.entries === null}
+                      className="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                      Delete permanently
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(null)}
+                      disabled={busy}
+                      className="px-3 py-2 rounded-xl text-xs font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-white/60 dark:hover:bg-neutral-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
               {draft.status === 'open' && (
                 <p className="text-[11px] text-neutral-500">
                   Open campaigns move to judging by themselves when the close date passes; "End campaign" shows the winners.
