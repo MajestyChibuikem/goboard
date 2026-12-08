@@ -23,14 +23,17 @@ export const StatsPage: React.FC = () => {
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchStats = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const data = await getPlatformStats();
       setStats(data);
+      setLoadError(null);
     } catch (err) {
       console.error('Failed to load stats:', err);
+      setLoadError('Could not load platform stats right now. Try refreshing in a minute.');
     } finally {
       setLoading(false);
       if (isManual) setRefreshing(false);
@@ -132,6 +135,10 @@ export const StatsPage: React.FC = () => {
               <div className="lg:col-span-2 h-72 rounded-2xl bg-neutral-200 dark:bg-neutral-800/60" />
               <div className="h-72 rounded-2xl bg-neutral-200 dark:bg-neutral-800/60" />
             </div>
+          </div>
+        ) : !stats && loadError ? (
+          <div className="text-center py-16 px-4 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-sm text-neutral-500 dark:text-neutral-400">
+            {loadError}
           </div>
         ) : (
           stats && (

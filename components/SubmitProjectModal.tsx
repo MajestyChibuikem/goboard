@@ -22,7 +22,7 @@ import { Button } from './Button';
 import { Category, Project, ProjectGitHubMeta, GitHubRepoSummary } from '../types';
 import {
   uploadProjectImage,
-  isProjectTitleTaken,
+  checkProjectAvailability,
   matchGitHubContributorsToUsers,
 } from '../services/firestoreService';
 import {
@@ -37,6 +37,31 @@ import { CONTRIBUTION_AREAS, ACADEMIC_LEVELS } from '../constants';
 interface SubmitProjectModalProps {
   onClose: () => void;
   onSubmit: (project: Omit<Project, 'id' | 'likes' | 'datePosted'>) => Promise<void> | void;
+}
+
+/** GitHub's generated social preview for a repo: a real cover instead of a random stock photo. */
+function githubPreviewImage(repoUrl: string): string | null {
+  const parsed = parseGitHubRepoUrl(repoUrl);
+  return parsed ? `https://opengraph.githubassets.com/1/${parsed.owner}/${parsed.repo}` : null;
+}
+
+const REPO_CACHE_MS = 10 * 60 * 1000;
+function readCachedRepos(username: string): GitHubRepoSummary[] | null {
+  try {
+    const raw = sessionStorage.getItem(`goboard_repos_${username.toLowerCase()}`);
+    if (!raw) return null;
+    const { at, repos } = JSON.parse(raw);
+    return Date.now() - at < REPO_CACHE_MS && Array.isArray(repos) ? repos : null;
+  } catch {
+    return null;
+  }
+}
+function writeCachedRepos(username: string, repos: GitHubRepoSummary[]) {
+  try {
+    sessionStorage.setItem(`goboard_repos_${username.toLowerCase()}`, JSON.stringify({ at: Date.now(), repos }));
+  } catch {
+    // storage full or disabled: just skip caching
+  }
 }
 
 function normalizeUrl(url: string): string {
@@ -77,6 +102,9 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [titleError, setTitleError] = useState('');
+  const [checkingTitle, setCheckingTitle] = useState(false);
+  // Contributor UIDs matched when the repo was imported, so submit doesn't redo it.
+  const [importedContributorUids, setImportedContributorUids] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Fetch full live repository catalog if user has connected GitHub
@@ -84,16 +112,50 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     const ghUser = profile?.githubProfile?.username || profile?.githubProfile?.displayUsername;
     if (!ghUser) return;
 
+    const cached = readCachedRepos(ghUser);
+    if (cached && cached.length > 0) {
+      setUserRepos(cached);
+      return;
+    }
+
     setLoadingRepos(true);
     fetchAllUserRepositories(ghUser)
       .then((repos) => {
         if (repos.length > 0) {
           setUserRepos(repos);
+          writeCachedRepos(ghUser, repos);
         }
       })
       .catch((err) => console.warn('Live repos fetch failed, using cached list:', err))
       .finally(() => setLoadingRepos(false));
   }, [profile?.githubProfile?.username, profile?.githubProfile?.displayUsername]);
+
+  // Check the title once, shortly after the student stops typing.
+  useEffect(() => {
+    const title = formData.title.trim();
+    if (title.length < 3) {
+      setCheckingTitle(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingTitle(true);
+    const timer = setTimeout(() => {
+      checkProjectAvailability(title)
+        .then((res) => {
+          if (!cancelled && res.titleTaken) {
+            setTitleError(res.message || 'A project with this name already exists. Please choose a different title.');
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setCheckingTitle(false);
+        });
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formData.title]);
 
   // Filtered repositories based on live search
   const filteredRepos = useMemo(() => {
@@ -113,12 +175,19 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     setImportingRepo(true);
     try {
       const { repoSummary, meta } = await fetchGitHubRepoMetadata(repoUrlOrFullName);
-      const { matchedContributors } = await matchGitHubContributorsToUsers(meta.contributors);
+      const [{ matchedContributors, contributorUids }, readmeResult] = await Promise.all([
+        matchGitHubContributorsToUsers(meta.contributors),
+        fetchGitHubRepoReadmeSummary(meta.owner, meta.repo).catch((readmeErr) => {
+          console.warn('README fetch skipped:', readmeErr);
+          return null;
+        }),
+      ]);
       const enrichedMeta: ProjectGitHubMeta = {
         ...meta,
         contributors: matchedContributors,
       };
       setImportedGitHubMeta(enrichedMeta);
+      setImportedContributorUids(contributorUids);
 
       const techItems = Array.from(
         new Set([
@@ -138,16 +207,11 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
           ? repoSummary.homepage
           : null;
 
-      try {
-        const readmeResult = await fetchGitHubRepoReadmeSummary(meta.owner, meta.repo);
-        if (readmeResult.description) {
-          readmeSummary = readmeResult.description;
-        }
-        if (!deployedLink && readmeResult.demoUrl) {
-          deployedLink = readmeResult.demoUrl;
-        }
-      } catch (readmeErr) {
-        console.warn('README fetch skipped:', readmeErr);
+      if (readmeResult?.description) {
+        readmeSummary = readmeResult.description;
+      }
+      if (!deployedLink && readmeResult?.demoUrl) {
+        deployedLink = readmeResult.demoUrl;
       }
 
       setFormData((prev) => ({
@@ -230,53 +294,45 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     setSubmitting(true);
 
     try {
-      // Check for duplicate title (case-insensitive) via server endpoint
-      const taken = await isProjectTitleTaken(formData.title);
-      if (taken) {
-        setTitleError('A project with this name already exists. Please choose a different title.');
-        setSubmitError('A project with this name already exists. Please choose a different title.');
+      // The title was already checked while typing; createProject re-checks it
+      // (from a short cache) so a stale result can't slip through.
+      if (titleError) {
+        setSubmitError(titleError);
         setSubmitting(false);
         return;
       }
 
-      let imageUrl = `https://picsum.photos/seed/${Math.random()}/800/600`;
+      const repoUrl = formData.repoUrl.trim();
+      const importedMatches =
+        !!importedGitHubMeta && importedGitHubMeta.htmlUrl === repoUrl;
 
-      // Upload image if provided
-      if (imageFile) {
-        try {
-          const tempId = `temp_${Date.now()}`;
-          imageUrl = await uploadProjectImage(imageFile, tempId, `cover_${imageFile.name}`);
-        } catch (uploadErr) {
-          console.warn('Image upload failed, using placeholder:', uploadErr);
-        }
-      }
+      // Cover upload and GitHub metadata don't depend on each other: run them together.
+      const [uploadedImageUrl, github] = await Promise.all([
+        imageFile
+          ? uploadProjectImage(imageFile, `temp_${Date.now()}`, `cover_${imageFile.name}`).catch((uploadErr) => {
+              console.warn('Image upload failed, using repo preview:', uploadErr);
+              return null;
+            })
+          : Promise.resolve(null),
+        importedMatches
+          ? Promise.resolve({ meta: importedGitHubMeta, contributorUids: importedContributorUids })
+          : fetchGitHubRepoMetadata(repoUrl)
+              .then(async ({ meta }) => {
+                const matched = await matchGitHubContributorsToUsers(meta.contributors);
+                return {
+                  meta: { ...meta, contributors: matched.matchedContributors } as ProjectGitHubMeta,
+                  contributorUids: matched.contributorUids,
+                };
+              })
+              .catch((ghErr) => {
+                console.warn('GitHub metadata fetch during submit skipped:', ghErr);
+                return { meta: null as ProjectGitHubMeta | null, contributorUids: [] as string[] };
+              }),
+      ]);
 
-      // If repoUrl is a GitHub URL and wasn't imported yet, try fetching its metadata + contributors
-      let finalGitHubMeta = importedGitHubMeta;
-      let contributorUids: string[] = [];
-
-      if (formData.repoUrl && parseGitHubRepoUrl(formData.repoUrl)) {
-        try {
-          if (!finalGitHubMeta || finalGitHubMeta.htmlUrl !== formData.repoUrl.trim()) {
-            const { meta } = await fetchGitHubRepoMetadata(formData.repoUrl);
-            const matched = await matchGitHubContributorsToUsers(meta.contributors);
-            finalGitHubMeta = {
-              ...meta,
-              contributors: matched.matchedContributors,
-            };
-            contributorUids = matched.contributorUids;
-          } else {
-            const matched = await matchGitHubContributorsToUsers(finalGitHubMeta.contributors);
-            finalGitHubMeta = {
-              ...finalGitHubMeta,
-              contributors: matched.matchedContributors,
-            };
-            contributorUids = matched.contributorUids;
-          }
-        } catch (ghErr) {
-          console.warn('GitHub metadata fetch during submit skipped:', ghErr);
-        }
-      }
+      const imageUrl = uploadedImageUrl || githubPreviewImage(repoUrl) || '';
+      const finalGitHubMeta = github.meta;
+      const contributorUids = github.contributorUids;
 
       const normalizedDemoUrl = normalizeUrl(formData.demoUrl);
       const normalizedWebsiteUrl = normalizeUrl(formData.websiteUrl);
@@ -305,7 +361,9 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
       onClose();
     } catch (err: any) {
       console.error('Submit failed:', err);
-      setSubmitError(err?.message || 'Failed to submit project. Please try again.');
+      const message = err?.message || 'Failed to submit project. Please try again.';
+      if (/already exists/i.test(message)) setTitleError(message);
+      setSubmitError(message);
     } finally {
       setSubmitting(false);
     }
@@ -506,9 +564,13 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
               className={`${inputStyles} ${titleError ? 'border-red-400 focus:ring-red-200 focus:border-red-400' : ''}`}
               placeholder="e.g. Campus Navigator"
             />
-            {titleError && (
+            {titleError ? (
               <p className="text-[12px] text-red-600 dark:text-red-400 mt-1">{titleError}</p>
-            )}
+            ) : checkingTitle ? (
+              <p className="text-[12px] text-neutral-400 mt-1 flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" /> Checking name...
+              </p>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-4">

@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>GoBoard | GoUni Student Showcase</title>
     <meta name="description" content="Discover, showcase, and celebrate student engineering projects, literature, and tech innovations at Godfrey Okoye University." />
-    <link rel="icon" type="image/png" href="/logo.png" />
-    <link rel="apple-touch-icon" href="/logo.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -86,77 +91,56 @@
         pointer-events: none;
       }
 
-      .logo-container {
-        position: relative;
-        width: 400px;
-        height: 400px;
-        overflow: hidden;
+      .loading-brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        animation: loadingFadeIn 0.45s ease-out both;
       }
 
-      .logo-wrapper {
-        position: relative;
-        width: 100%;
-        height: 100%;
-      }
-
-      .logo-image {
-        width: 100%;
-        height: 100%;
+      .loading-logo {
+        width: 72px;
+        height: 72px;
+        border-radius: 18px;
         object-fit: contain;
-        position: absolute;
-        top: 0;
-        left: 0;
+        animation: loadingBreathe 2.4s ease-in-out 0.45s infinite;
       }
 
-      .logo-masked {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        clip-path: circle(0% at 50% 50%);
-        animation: maskReveal 4s ease-in-out infinite;
-      }
-
-      @keyframes maskReveal {
-        0% {
-          clip-path: circle(0% at 50% 50%);
-        }
-        40% {
-          clip-path: circle(70% at 50% 50%);
-        }
-        85% {
-          clip-path: circle(70% at 50% 50%);
-        }
-        100% {
-          clip-path: circle(0% at 50% 50%);
-        }
-      }
-
-      .title {
-        position: absolute;
-        top: -50px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 14px;
-        color: #666;
+      .loading-title {
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        color: #737373;
         text-transform: uppercase;
         letter-spacing: 2px;
-        z-index: 10;
       }
 
-      html.dark .title {
+      html.dark .loading-title {
         color: #a1a1aa;
+      }
+
+      @keyframes loadingFadeIn {
+        from { opacity: 0; transform: scale(0.96); }
+        to { opacity: 1; transform: scale(1); }
+      }
+
+      /* Gentle breathing only: the logo never disappears */
+      @keyframes loadingBreathe {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.72; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .loading-brand, .loading-logo { animation: none; }
       }
     </style>
   </head>
   <body>
     <div id="loading-screen">
-      <div class="logo-container">
-        <div class="title">GoBoard</div>
-        <div class="logo-wrapper">
-          <img class="logo-image logo-masked" src="./customloading/logo-white-black.png" alt="GoBoard Logo" width="400" height="400" decoding="async" fetchpriority="high">
-        </div>
+      <div class="loading-brand">
+        <img class="loading-logo" src="/icon-192.png" alt="GoBoard" width="72" height="72" fetchpriority="high" />
+        <div class="loading-title">GoBoard</div>
       </div>
     </div>
     <div id="root"></div>

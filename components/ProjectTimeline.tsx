@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ProjectUpdate, ProjectStatus, GitHubCommitItem } from '../types';
 import { formatDate } from '../services/utils';
 import { STATUS_CONFIG } from '../constants';
-import { fetchRepoRecentCommits } from '../services/githubService';
+import { fetchRepoCommitsPage } from '../services/githubService';
 import {
   Flag,
   ChevronDown,
@@ -23,6 +23,8 @@ interface ProjectTimelineProps {
 }
 
 type TimelineFilter = 'all' | 'milestones' | 'commits';
+
+const COMMITS_PER_PAGE = 30;
 
 interface UnifiedTimelineEntry {
   id: string;
@@ -49,21 +51,27 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
   const [showAll, setShowAll] = useState(false);
   const [gitCommits, setGitCommits] = useState<GitHubCommitItem[]>([]);
   const [loadingCommits, setLoadingCommits] = useState<boolean>(false);
+  const [commitPage, setCommitPage] = useState(1);
+  const [hasMoreCommits, setHasMoreCommits] = useState(false);
+  const [loadingMoreCommits, setLoadingMoreCommits] = useState(false);
   const [filter, setFilter] = useState<TimelineFilter>('all');
 
   // Fetch git commits if repoUrl is present
   useEffect(() => {
     let isMounted = true;
+    setCommitPage(1);
+    setHasMoreCommits(false);
     if (!repoUrl) {
       setGitCommits([]);
       return;
     }
 
     setLoadingCommits(true);
-    fetchRepoRecentCommits(repoUrl, 20)
-      .then((commits) => {
+    fetchRepoCommitsPage(repoUrl, 1, COMMITS_PER_PAGE)
+      .then(({ commits, hasMore }) => {
         if (isMounted) {
           setGitCommits(commits);
+          setHasMoreCommits(hasMore);
         }
       })
       .catch((err) => {
@@ -79,6 +87,24 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
       isMounted = false;
     };
   }, [repoUrl]);
+
+  const loadOlderCommits = async () => {
+    if (!repoUrl || loadingMoreCommits) return;
+    setLoadingMoreCommits(true);
+    try {
+      const next = commitPage + 1;
+      const { commits, hasMore } = await fetchRepoCommitsPage(repoUrl, next, COMMITS_PER_PAGE);
+      setGitCommits((prev) => {
+        const seen = new Set(prev.map((c) => c.sha));
+        return [...prev, ...commits.filter((c) => !seen.has(c.sha))];
+      });
+      setCommitPage(next);
+      setHasMoreCommits(hasMore && commits.length > 0);
+      setShowAll(true);
+    } finally {
+      setLoadingMoreCommits(false);
+    }
+  };
 
   // Transform manual updates to unified entries
   const manualEntries: UnifiedTimelineEntry[] = updates.map((u) => ({
@@ -373,6 +399,17 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
           </div>
 
           {/* Show More / Show Less */}
+          {(!hasMore || showAll) && hasMoreCommits && filter !== 'milestones' && (
+            <button
+              type="button"
+              onClick={loadOlderCommits}
+              disabled={loadingMoreCommits}
+              className="flex items-center gap-1.5 ml-12 mt-4 text-[12px] font-semibold text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+              {loadingMoreCommits ? 'Loading older commits...' : `Load older commits (${gitCommits.length} loaded)`}
+            </button>
+          )}
           {hasMore && (
             <button
               type="button"

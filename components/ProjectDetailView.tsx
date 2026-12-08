@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { getRejectionDocsPath } from '../shared/rejectionReasons';
 import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem } from '../types';
 import { generateProjectInsight } from '../services/geminiService';
 import { fetchRepoPullRequests } from '../services/githubService';
@@ -25,6 +27,7 @@ import {
   syncAndSaveProjectGitHub,
   uploadProjectImage,
   notifyAuthorOfPullRequest,
+  resubmitProject,
 } from '../services/firestoreService';
 import { UserAvatar } from './UserAvatar';
 import { ContributeModal } from './ContributeModal';
@@ -101,6 +104,22 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const authorUid = (project as any).authorUid as string | undefined;
   const author = useResolvedUser(authorUid, project.displayName || project.studentName, project.authorPhotoURL);
+  const isProjectAuthor = !!user && user.uid === authorUid;
+  const [resubmitting, setResubmitting] = useState(false);
+
+  const handleResubmit = async () => {
+    setResubmitting(true);
+    try {
+      await resubmitProject(project.id);
+      onUpdateProject({ ...project, approvalStatus: 'pending', resubmittedAt: new Date().toISOString() });
+      toast('Sent back for review. An admin will take another look.', 'success');
+    } catch (err) {
+      console.error('Resubmit failed:', err);
+      toast('Could not resubmit. Please try again.', 'error');
+    } finally {
+      setResubmitting(false);
+    }
+  };
 
   const handleAddComment = async (newComment: Comment) => {
     // Optimistic update
@@ -264,7 +283,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     if (!targetRepoUrl) return;
     setSyncingGitHub(true);
     try {
-      const [{ githubMeta, contributorUids }] = await Promise.all([
+      const [{ githubMeta, contributorUids, techStack }] = await Promise.all([
         syncAndSaveProjectGitHub(project.id, targetRepoUrl),
         loadPullRequests(targetRepoUrl),
       ]);
@@ -273,6 +292,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         repoUrl: targetRepoUrl,
         githubMeta,
         contributorUids,
+        ...(techStack && { techStack }),
       });
       if (showFeedback) {
         toast('Synced GitHub repository, PRs & contributor list!', 'success');
@@ -425,6 +445,33 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             </span>
           )}
         </div>
+
+        {project.approvalStatus === 'rejected' && (isProjectAuthor || profile?.isAdmin) && (
+          <div className="mb-6 rounded-2xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-red-800 dark:text-red-300">This project was not approved</p>
+                <p className="text-sm text-red-700 dark:text-red-300/90 mt-1">
+                  {project.rejectionReason || 'No reason was recorded. Check the submission guidelines.'}
+                </p>
+                <div className="flex flex-wrap items-center gap-3 mt-3">
+                  <Link
+                    to={getRejectionDocsPath(project.rejectionCode)}
+                    className="text-sm font-medium text-red-700 dark:text-red-300 underline underline-offset-2"
+                  >
+                    See the guidelines
+                  </Link>
+                  {isProjectAuthor && (
+                    <Button size="sm" variant="primary" className="rounded-xl" onClick={handleResubmit} isLoading={resubmitting}>
+                      I fixed it, resubmit for review
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Meta row */}
         <div className="flex flex-wrap items-center gap-4 text-sm text-neutral-400 dark:text-neutral-400">

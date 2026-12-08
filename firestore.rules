@@ -257,8 +257,22 @@ service cloud.firestore {
             'suspendedAt',
             'suspensionReason',
             'likes',
-            'xpMilestonesAwarded'
+            'xpMilestonesAwarded',
+            'rejectionReason',
+            'rejectionCode',
+            'rejectedAt',
+            'resubmittedAt'
           ])
+        ) ||
+
+        // Author sending their own rejected (not suspended) project back for review
+        (
+          resource.data.authorUid == request.auth.uid &&
+          resource.data.approvalStatus == 'rejected' &&
+          resource.data.get('isSuspended', false) != true &&
+          request.resource.data.approvalStatus == 'pending' &&
+          affectedKeys().hasOnly(['approvalStatus', 'resubmittedAt']) &&
+          request.resource.data.resubmittedAt is string
         ) ||
 
         // Author or admin syncing live GitHub repository metadata & contributors

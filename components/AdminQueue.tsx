@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { PROJECT_REJECTION_REASONS, getRejectionPreset } from '../shared/rejectionReasons';
 import {
   Project,
   Writing,
@@ -149,6 +150,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   const [processing, setProcessing] = useState<string | null>(null);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [rejectCode, setRejectCode] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   // ── Literature queue state ──
@@ -660,17 +662,25 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   };
 
   const handleReject = async (projectId: string) => {
+    const preset = getRejectionPreset(rejectCode);
+    const note = rejectReason.trim();
+    const fullReason = [preset?.message, note].filter(Boolean).join(' ');
+    if (!fullReason) {
+      toast('Pick a reason or write a note so the student knows what to fix.', 'error');
+      return;
+    }
     setProcessing(projectId);
     try {
-      await rejectProject(projectId, rejectReason);
-      toast('Project rejected.', 'info');
+      await rejectProject(projectId, fullReason, rejectCode || 'other');
+      toast('Project rejected. The author has been told why.', 'info');
+      setRejectId(null);
+      setRejectReason('');
+      setRejectCode(null);
     } catch (err) {
       console.error('Failed to reject:', err);
       toast('Failed to reject project.', 'error');
     } finally {
       setProcessing(null);
-      setRejectId(null);
-      setRejectReason('');
     }
   };
 
@@ -2873,10 +2883,31 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
 
                   {rejectId === project.id && (
                     <div className="px-5 pb-3">
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {PROJECT_REJECTION_REASONS.map((r) => (
+                          <button
+                            key={r.code}
+                            type="button"
+                            onClick={() => setRejectCode(rejectCode === r.code ? null : r.code)}
+                            className={`px-2.5 py-1 rounded-lg text-xs border transition-colors ${
+                              rejectCode === r.code
+                                ? 'bg-red-600 border-red-600 text-white'
+                                : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:border-red-400'
+                            }`}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                      {getRejectionPreset(rejectCode)?.message && (
+                        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">
+                          {getRejectionPreset(rejectCode)?.message}
+                        </p>
+                      )}
                       <input
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
-                        placeholder="Reason for rejection (optional)..."
+                        placeholder={rejectCode && rejectCode !== 'other' ? 'Add a note (optional)...' : 'Explain what needs to change...'}
                         className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-xl text-sm mb-2"
                       />
                     </div>
@@ -2898,7 +2929,11 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
                           size="sm"
                           variant="ghost"
                           className="rounded-xl"
-                          onClick={() => setRejectId(null)}
+                          onClick={() => {
+                            setRejectId(null);
+                            setRejectCode(null);
+                            setRejectReason('');
+                          }}
                         >
                           Cancel
                         </Button>

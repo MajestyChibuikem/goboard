@@ -1,9 +1,26 @@
+import {
+  normalizeFileContent,
+  checkTwoLineScript,
+  isPwdCommand,
+  isListAllLongCommand,
+  isGouniLabCommand,
+  checkBabyStepsReadme,
+  rateLimitMessage,
+} from './_lib/questGrading.js';
+
 interface TaskCheckResult {
   taskId: string;
   title: string;
   filePath: string;
   passed: boolean;
   reason: string;
+}
+
+interface GitHubResponse {
+  status: number;
+  data: any;
+  rateLimited: boolean;
+  rateLimitReset: number | null;
 }
 
 function getGitHubHeaders(): Record<string, string> {
@@ -18,9 +35,10 @@ function getGitHubHeaders(): Record<string, string> {
   return headers;
 }
 
-async function fetchGitHubJson(path: string): Promise<{ status: number; data: any }> {
+async function fetchGitHubJson(path: string): Promise<GitHubResponse> {
   const res = await fetch(`https://api.github.com${path}`, {
     headers: getGitHubHeaders(),
+    cache: 'no-store',
   });
   let data: any = null;
   try {
@@ -28,393 +46,237 @@ async function fetchGitHubJson(path: string): Promise<{ status: number; data: an
   } catch {
     data = null;
   }
-  return { status: res.status, data };
+  const remaining = res.headers.get('x-ratelimit-remaining');
+  const reset = res.headers.get('x-ratelimit-reset');
+  const rateLimited = res.status === 429 || (res.status === 403 && remaining === '0');
+  return { status: res.status, data, rateLimited, rateLimitReset: reset ? Number(reset) : null };
+}
+
+/** Thrown when GitHub rate-limits us; the handler turns it into a 429 with a retry hint. */
+class GitHubRateLimitError extends Error {
+  constructor(public resetEpochSec: number | null) {
+    super(rateLimitMessage(resetEpochSec));
+  }
+}
+
+function assertNotRateLimited(res: GitHubResponse) {
+  if (res.rateLimited) throw new GitHubRateLimitError(res.rateLimitReset);
+}
+
+const enc = encodeURIComponent;
+
+/**
+ * Resolves the latest commit on the default branch. Fetching files at that exact commit
+ * avoids GitHub's cached "contents" responses, so a check right after a push sees the push.
+ */
+async function getHeadSha(owner: string, repo: string, defaultBranch: string): Promise<string | null> {
+  const res = await fetchGitHubJson(`/repos/${enc(owner)}/${enc(repo)}/commits/${enc(defaultBranch)}`);
+  assertNotRateLimited(res);
+  return res.status === 200 && typeof res.data?.sha === 'string' ? res.data.sha : null;
 }
 
 async function fetchRepoFileDecoded(
   owner: string,
   repo: string,
-  filePath: string
+  filePath: string,
+  ref: string | null
 ): Promise<{ exists: boolean; content: string; status: number }> {
-  const encodedPath = filePath
-    .split('/')
-    .map((segment) => encodeURIComponent(segment))
-    .join('/');
-  const { status, data } = await fetchGitHubJson(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`
-  );
+  const encodedPath = filePath.split('/').map((segment) => enc(segment)).join('/');
+  const query = ref ? `?ref=${enc(ref)}` : '';
+  const res = await fetchGitHubJson(`/repos/${enc(owner)}/${enc(repo)}/contents/${encodedPath}${query}`);
+  assertNotRateLimited(res);
+  const { status, data } = res;
   if (status !== 200 || !data || Array.isArray(data) || typeof data.content !== 'string') {
     return { exists: false, content: '', status };
   }
-  const decoded = Buffer.from(data.content.replace(/\s/g, ''), 'base64')
-    .toString('utf-8')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n');
+  const decoded = normalizeFileContent(
+    Buffer.from(data.content.replace(/\s/g, ''), 'base64').toString('utf-8')
+  );
   return { exists: true, content: decoded, status: 200 };
+}
+
+interface RepoLookup {
+  ok: boolean;
+  reason: string;
+  name: string;
+  htmlUrl: string;
+  headSha: string | null;
+}
+
+async function lookupGoQuestsRepo(username: string): Promise<RepoLookup> {
+  const repoName = 'GoQuests';
+  const repoRes = await fetchGitHubJson(`/repos/${enc(username)}/${enc(repoName)}`);
+  assertNotRateLimited(repoRes);
+  const fallbackUrl = `https://github.com/${username}/${repoName}`;
+
+  if (repoRes.status !== 200 || !repoRes.data) {
+    const reason =
+      repoRes.status >= 500
+        ? 'GitHub is temporarily unavailable. Please retry shortly.'
+        : `Repository "${username}/${repoName}" was not found. Make sure it is named "GoQuests" and is set to Public.`;
+    return { ok: false, reason, name: repoName, htmlUrl: fallbackUrl, headSha: null };
+  }
+  if (repoRes.data.fork) {
+    return {
+      ok: false,
+      reason: `Repository "${username}/${repoName}" is a fork. You must create your own original repository.`,
+      name: repoName,
+      htmlUrl: fallbackUrl,
+      headSha: null,
+    };
+  }
+  if (repoRes.data.private) {
+    return {
+      ok: false,
+      reason: `Repository "${username}/${repoName}" is private. Please change its visibility to Public.`,
+      name: repoName,
+      htmlUrl: fallbackUrl,
+      headSha: null,
+    };
+  }
+  const name = repoRes.data.name || repoName;
+  const headSha = await getHeadSha(username, name, repoRes.data.default_branch || 'main');
+  return { ok: true, reason: '', name, htmlUrl: repoRes.data.html_url || fallbackUrl, headSha };
 }
 
 async function gradeQuest1BabySteps(username: string): Promise<{
   results: TaskCheckResult[];
   repoUrl: string;
 }> {
-  const repoName = 'GoQuests';
-  const results: TaskCheckResult[] = [];
-
-  // 1. Check repository GoQuests exists, is public, and is not a fork
-  const repoRes = await fetchGitHubJson(
-    `/repos/${encodeURIComponent(username)}/${encodeURIComponent(repoName)}`
-  );
-
-  const repoExistsAndValid =
-    repoRes.status === 200 &&
-    repoRes.data &&
-    repoRes.data.private === false &&
-    repoRes.data.fork === false;
-
-  if (!repoExistsAndValid) {
-    let reason = `Repository "${username}/${repoName}" was not found. Make sure it is named "GoQuests" and is set to Public.`;
-    if (repoRes.status === 403) {
-      reason = 'GitHub API rate limit reached. Please wait a minute and try again.';
-    } else if (repoRes.status >= 500) {
-      reason = 'GitHub is temporarily unavailable. Please retry shortly.';
-    } else if (repoRes.status === 200 && repoRes.data?.fork) {
-      reason = `Repository "${username}/${repoName}" is a fork. You must create your own original repository.`;
-    } else if (repoRes.status === 200 && repoRes.data?.private) {
-      reason = `Repository "${username}/${repoName}" is private. Please change its visibility to Public.`;
-    }
-
-    results.push({
-      taskId: 'repo_exists',
-      title: 'Public Repository "GoQuests"',
-      filePath: 'GoQuests/',
-      passed: false,
-      reason,
-    });
-    results.push({
-      taskId: 'readme_baby_steps',
-      title: 'Initialize README.md with "Baby Steps"',
-      filePath: 'README.md',
-      passed: false,
-      reason: 'Waiting for public GoQuests repository to be created first.',
-    });
-
+  const repo = await lookupGoQuestsRepo(username);
+  if (!repo.ok) {
     return {
-      results,
-      repoUrl: `https://github.com/${username}/${repoName}`,
-    };
-  }
-
-  const actualRepoName = repoRes.data.name || repoName;
-  results.push({
-    taskId: 'repo_exists',
-    title: 'Public Repository "GoQuests"',
-    filePath: 'GoQuests/',
-    passed: true,
-    reason: `Found public, original repository ${username}/${actualRepoName}.`,
-  });
-
-  // 2. Check README.md exists, >= 15 chars, contains "Baby Steps" (case-insensitive)
-  let readme = await fetchRepoFileDecoded(username, actualRepoName, 'README.md');
-  if (!readme.exists) {
-    readme = await fetchRepoFileDecoded(username, actualRepoName, 'readme.md');
-  }
-  if (!readme.exists) {
-    // Fallback to GitHub's native repo README endpoint to support any casing or markdown extension
-    const ghReadme = await fetchGitHubJson(
-      `/repos/${encodeURIComponent(username)}/${encodeURIComponent(actualRepoName)}/readme`
-    );
-    if (ghReadme.status === 200 && ghReadme.data?.content && typeof ghReadme.data.content === 'string') {
-      const decoded = Buffer.from(ghReadme.data.content.replace(/\s/g, ''), 'base64')
-        .toString('utf-8')
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '\n');
-      readme = { exists: true, content: decoded, status: 200 };
-    }
-  }
-
-  if (!readme.exists) {
-    results.push({
-      taskId: 'readme_baby_steps',
-      title: 'Initialize README.md with "Baby Steps"',
-      filePath: 'README.md',
-      passed: false,
-      reason: 'README.md not found in the root of GoQuests.',
-    });
-  } else {
-    const trimmed = readme.content.trim();
-    const hasBabySteps = /baby\s+steps/i.test(trimmed);
-    const hasMinLength = trimmed.length >= 15;
-
-    if (!hasMinLength) {
-      results.push({
-        taskId: 'readme_baby_steps',
-        title: 'Initialize README.md with "Baby Steps"',
-        filePath: 'README.md',
-        passed: false,
-        reason: `README.md is too short (${trimmed.length} chars). Write at least 15 characters including "Baby Steps".`,
-      });
-    } else if (!hasBabySteps) {
-      results.push({
-        taskId: 'readme_baby_steps',
-        title: 'Initialize README.md with "Baby Steps"',
-        filePath: 'README.md',
-        passed: false,
-        reason: 'README.md was found, but does not contain the phrase "Baby Steps".',
-      });
-    } else {
-      results.push({
-        taskId: 'readme_baby_steps',
-        title: 'Initialize README.md with "Baby Steps"',
-        filePath: 'README.md',
-        passed: true,
-        reason: `Verified README.md (${trimmed.length} chars) containing "Baby Steps".`,
-      });
-    }
-  }
-
-  return {
-    results,
-    repoUrl: repoRes.data.html_url || `https://github.com/${username}/${actualRepoName}`,
-  };
-}
-
-async function gradeQuest2ShellBasics(username: string): Promise<{
-  results: TaskCheckResult[];
-  repoUrl: string;
-}> {
-  const repoName = 'GoQuests';
-  const results: TaskCheckResult[] = [];
-
-  const repoRes = await fetchGitHubJson(
-    `/repos/${encodeURIComponent(username)}/${encodeURIComponent(repoName)}`
-  );
-
-  if (repoRes.status !== 200 || !repoRes.data || repoRes.data.private || repoRes.data.fork) {
-    let failReason = `Public repository "${username}/GoQuests" not found. Complete Quest 01 first.`;
-    if (repoRes.status === 403) {
-      failReason = 'GitHub API rate limit reached. Please wait a minute and try again.';
-    } else if (repoRes.status >= 500) {
-      failReason = 'GitHub is temporarily unavailable. Please retry shortly.';
-    } else if (repoRes.status === 200 && repoRes.data?.fork) {
-      failReason = `Repository "${username}/GoQuests" is a fork. You must create your own original repository.`;
-    } else if (repoRes.status === 200 && repoRes.data?.private) {
-      failReason = `Repository "${username}/GoQuests" is private. Please change its visibility to Public.`;
-    }
-    return {
-      repoUrl: `https://github.com/${username}/${repoName}`,
+      repoUrl: repo.htmlUrl,
       results: [
+        { taskId: 'repo_exists', title: 'Public Repository "GoQuests"', filePath: 'GoQuests/', passed: false, reason: repo.reason },
         {
-          taskId: 'dir_readme',
-          title: 'Directory README',
-          filePath: '0x00-shell_basics/README.md',
+          taskId: 'readme_baby_steps',
+          title: 'Initialize README.md with "Baby Steps"',
+          filePath: 'README.md',
           passed: false,
-          reason: failReason,
-        },
-        {
-          taskId: 'task_0_pwd',
-          title: 'Where am I?',
-          filePath: '0x00-shell_basics/0-current_working_directory',
-          passed: false,
-          reason: failReason,
-        },
-        {
-          taskId: 'task_1_listit',
-          title: 'What’s in there?',
-          filePath: '0x00-shell_basics/1-listit',
-          passed: false,
-          reason: failReason,
-        },
-        {
-          taskId: 'task_2_gouni_lab',
-          title: 'The GoUni Lab',
-          filePath: '0x00-shell_basics/2-gouni_lab',
-          passed: false,
-          reason: failReason,
+          reason: 'Waiting for public GoQuests repository to be created first.',
         },
       ],
     };
   }
 
-  const actualRepoName = repoRes.data.name || repoName;
-
-  // Fetch all 4 files in parallel
-  const [dirReadme, file0, file1, file2] = await Promise.all([
-    fetchRepoFileDecoded(username, actualRepoName, '0x00-shell_basics/README.md'),
-    fetchRepoFileDecoded(
-      username,
-      actualRepoName,
-      '0x00-shell_basics/0-current_working_directory'
-    ),
-    fetchRepoFileDecoded(username, actualRepoName, '0x00-shell_basics/1-listit'),
-    fetchRepoFileDecoded(username, actualRepoName, '0x00-shell_basics/2-gouni_lab'),
-  ]);
-
-  // Task 0: 0x00-shell_basics/README.md
-  if (!dirReadme.exists) {
-    results.push({
-      taskId: 'dir_readme',
-      title: 'Directory README',
-      filePath: '0x00-shell_basics/README.md',
-      passed: false,
-      reason: 'File 0x00-shell_basics/README.md was not found.',
-    });
-  } else if (dirReadme.content.trim().length < 10) {
-    results.push({
-      taskId: 'dir_readme',
-      title: 'Directory README',
-      filePath: '0x00-shell_basics/README.md',
-      passed: false,
-      reason: `0x00-shell_basics/README.md is too short (${dirReadme.content.trim().length} chars, minimum 10).`,
-    });
-  } else {
-    results.push({
-      taskId: 'dir_readme',
-      title: 'Directory README',
-      filePath: '0x00-shell_basics/README.md',
+  const results: TaskCheckResult[] = [
+    {
+      taskId: 'repo_exists',
+      title: 'Public Repository "GoQuests"',
+      filePath: 'GoQuests/',
       passed: true,
-      reason: '0x00-shell_basics/README.md exists and is non-empty.',
-    });
-  }
+      reason: `Found public, original repository ${username}/${repo.name}.`,
+    },
+  ];
 
-  // Helper to parse 2-line bash scripts
-  const checkTwoLineScript = (
-    file: { exists: boolean; content: string },
-    filePath: string
-  ): { ok: boolean; line2: string; error?: string } => {
-    if (!file.exists) {
-      return { ok: false, line2: '', error: `File ${filePath} was not found.` };
-    }
-    const nonEmptyLines = file.content
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    if (nonEmptyLines.length === 0) {
-      return { ok: false, line2: '', error: `File ${filePath} is empty.` };
-    }
-    if (nonEmptyLines[0] !== '#!/bin/bash') {
-      return {
-        ok: false,
-        line2: '',
-        error: `Line 1 of ${filePath} must be exactly "#!/bin/bash" (found "${nonEmptyLines[0]}").`,
+  let readme = await fetchRepoFileDecoded(username, repo.name, 'README.md', repo.headSha);
+  if (!readme.exists) {
+    // GitHub's README endpoint finds any casing or extension (readme.md, README, README.markdown...)
+    const query = repo.headSha ? `?ref=${enc(repo.headSha)}` : '';
+    const ghReadme = await fetchGitHubJson(`/repos/${enc(username)}/${enc(repo.name)}/readme${query}`);
+    assertNotRateLimited(ghReadme);
+    if (ghReadme.status === 200 && typeof ghReadme.data?.content === 'string') {
+      readme = {
+        exists: true,
+        content: normalizeFileContent(
+          Buffer.from(ghReadme.data.content.replace(/\s/g, ''), 'base64').toString('utf-8')
+        ),
+        status: 200,
       };
     }
-    if (nonEmptyLines.length < 2) {
-      return {
-        ok: false,
-        line2: '',
-        error: `File ${filePath} only has the shebang line. Add your command on Line 2.`,
-      };
-    }
-    if (nonEmptyLines.length > 2) {
-      return {
-        ok: false,
-        line2: '',
-        error: `File ${filePath} must be at most 2 non-empty lines (found ${nonEmptyLines.length} lines).`,
-      };
-    }
-    return { ok: true, line2: nonEmptyLines[1] };
-  };
-
-  // Task 1: 0-current_working_directory
-  const check0 = checkTwoLineScript(file0, '0x00-shell_basics/0-current_working_directory');
-  if (!check0.ok) {
-    results.push({
-      taskId: 'task_0_pwd',
-      title: 'Where am I?',
-      filePath: '0x00-shell_basics/0-current_working_directory',
-      passed: false,
-      reason: check0.error!,
-    });
-  } else if (!/^pwd\s*$/.test(check0.line2)) {
-    results.push({
-      taskId: 'task_0_pwd',
-      title: 'Where am I?',
-      filePath: '0x00-shell_basics/0-current_working_directory',
-      passed: false,
-      reason: 'Line 2 must use the exact command to print the current working directory.',
-    });
-  } else {
-    results.push({
-      taskId: 'task_0_pwd',
-      title: 'Where am I?',
-      filePath: '0x00-shell_basics/0-current_working_directory',
-      passed: true,
-      reason: 'Shebang #!/bin/bash and pwd command verified.',
-    });
   }
 
-  // Task 2: 1-listit
-  const check1 = checkTwoLineScript(file1, '0x00-shell_basics/1-listit');
-  if (!check1.ok) {
-    results.push({
-      taskId: 'task_1_listit',
-      title: 'What’s in there?',
-      filePath: '0x00-shell_basics/1-listit',
-      passed: false,
-      reason: check1.error!,
-    });
-  } else if (!/^ls\s+(-la|-al|-a\s+-l|-l\s+-a)\s*$/.test(check1.line2)) {
-    results.push({
-      taskId: 'task_1_listit',
-      title: 'What’s in there?',
-      filePath: '0x00-shell_basics/1-listit',
-      passed: false,
-      reason:
-        'Line 2 must list all files (including hidden "." files) in long format using ls flags.',
-    });
-  } else {
-    results.push({
-      taskId: 'task_1_listit',
-      title: 'What’s in there?',
-      filePath: '0x00-shell_basics/1-listit',
-      passed: true,
-      reason: 'Shebang #!/bin/bash and ls hidden + long format flags verified.',
-    });
+  const readmeCheck = readme.exists
+    ? checkBabyStepsReadme(readme.content)
+    : { passed: false, reason: 'README.md not found in the root of GoQuests.' };
+  results.push({
+    taskId: 'readme_baby_steps',
+    title: 'Initialize README.md with "Baby Steps"',
+    filePath: 'README.md',
+    ...readmeCheck,
+  });
+
+  return { results, repoUrl: repo.htmlUrl };
+}
+
+const QUEST2_TASKS = [
+  { taskId: 'dir_readme', title: 'Directory README', filePath: '0x00-shell_basics/README.md' },
+  { taskId: 'task_0_pwd', title: 'Where am I?', filePath: '0x00-shell_basics/0-current_working_directory' },
+  { taskId: 'task_1_listit', title: 'What’s in there?', filePath: '0x00-shell_basics/1-listit' },
+  { taskId: 'task_2_gouni_lab', title: 'The GoUni Lab', filePath: '0x00-shell_basics/2-gouni_lab' },
+] as const;
+
+async function gradeQuest2ShellBasics(username: string): Promise<{
+  results: TaskCheckResult[];
+  repoUrl: string;
+}> {
+  const repo = await lookupGoQuestsRepo(username);
+  if (!repo.ok) {
+    const failReason = repo.reason.includes('was not found')
+      ? `Public repository "${username}/GoQuests" not found. Complete Quest 01 first.`
+      : repo.reason;
+    return {
+      repoUrl: repo.htmlUrl,
+      results: QUEST2_TASKS.map((t) => ({ ...t, passed: false, reason: failReason })),
+    };
   }
 
-  // Task 3: 2-gouni_lab
-  const check2 = checkTwoLineScript(file2, '0x00-shell_basics/2-gouni_lab');
-  if (!check2.ok) {
-    results.push({
-      taskId: 'task_2_gouni_lab',
-      title: 'The GoUni Lab',
-      filePath: '0x00-shell_basics/2-gouni_lab',
-      passed: false,
-      reason: check2.error!,
-    });
-  } else {
-    const cmd = check2.line2;
-    const hasMkdir = /\bmkdir\b/.test(cmd);
-    const hasDir = cmd.includes('/tmp/gouni_lab');
-    const hasChain = cmd.includes('&&');
-    const hasTouch = /\btouch\b/.test(cmd);
-    const hasFile = cmd.includes('/tmp/gouni_lab/ready.txt');
+  const [dirReadme, file0, file1, file2] = await Promise.all(
+    QUEST2_TASKS.map((t) => fetchRepoFileDecoded(username, repo.name, t.filePath, repo.headSha))
+  );
 
-    if (!hasMkdir || !hasDir || !hasChain || !hasTouch || !hasFile) {
-      results.push({
-        taskId: 'task_2_gouni_lab',
-        title: 'The GoUni Lab',
-        filePath: '0x00-shell_basics/2-gouni_lab',
-        passed: false,
-        reason:
-          'Line 2 must chain directory creation (mkdir /tmp/gouni_lab) and file creation (touch /tmp/gouni_lab/ready.txt) with &&.',
-      });
-    } else {
-      results.push({
-        taskId: 'task_2_gouni_lab',
-        title: 'The GoUni Lab',
-        filePath: '0x00-shell_basics/2-gouni_lab',
-        passed: true,
-        reason: 'Shebang #!/bin/bash and chained mkdir && touch command verified.',
-      });
-    }
-  }
+  const results: TaskCheckResult[] = [];
 
-  return {
-    results,
-    repoUrl: repoRes.data.html_url || `https://github.com/${username}/${actualRepoName}`,
-  };
+  // Directory README
+  const readmeLen = dirReadme.content.trim().length;
+  results.push({
+    ...QUEST2_TASKS[0],
+    passed: dirReadme.exists && readmeLen >= 10,
+    reason: !dirReadme.exists
+      ? 'File 0x00-shell_basics/README.md was not found.'
+      : readmeLen < 10
+      ? `0x00-shell_basics/README.md is too short (${readmeLen} chars, minimum 10).`
+      : '0x00-shell_basics/README.md exists and is non-empty.',
+  });
+
+  // Task 0: pwd
+  const check0 = checkTwoLineScript(file0, QUEST2_TASKS[1].filePath);
+  results.push({
+    ...QUEST2_TASKS[1],
+    passed: check0.ok && isPwdCommand(check0.command),
+    reason: !check0.ok
+      ? check0.error!
+      : isPwdCommand(check0.command)
+      ? 'Bash shebang and pwd command verified.'
+      : 'Line 2 must use the exact command to print the current working directory.',
+  });
+
+  // Task 1: list everything in long format
+  const check1 = checkTwoLineScript(file1, QUEST2_TASKS[2].filePath);
+  results.push({
+    ...QUEST2_TASKS[2],
+    passed: check1.ok && isListAllLongCommand(check1.command),
+    reason: !check1.ok
+      ? check1.error!
+      : isListAllLongCommand(check1.command)
+      ? 'Bash shebang and ls hidden + long format flags verified.'
+      : 'Line 2 must list all files (including hidden "." files) in long format using ls flags.',
+  });
+
+  // Task 2: mkdir && touch
+  const check2 = checkTwoLineScript(file2, QUEST2_TASKS[3].filePath);
+  results.push({
+    ...QUEST2_TASKS[3],
+    passed: check2.ok && isGouniLabCommand(check2.command),
+    reason: !check2.ok
+      ? check2.error!
+      : isGouniLabCommand(check2.command)
+      ? 'Bash shebang and chained mkdir && touch command verified.'
+      : 'Line 2 must chain directory creation (mkdir /tmp/gouni_lab) and file creation (touch /tmp/gouni_lab/ready.txt) with &&.',
+  });
+
+  return { results, repoUrl: repo.htmlUrl };
 }
 
 function parseGitHubOwnerRepo(urlStr: string): { owner: string; repo: string } | null {
@@ -606,10 +468,10 @@ export default async function handler(req: any, res: any) {
         `/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`
       );
 
-      if (repoCheck.status === 403) {
+      if (repoCheck.rateLimited) {
         return res.status(429).json({
           success: false,
-          error: 'GitHub API rate limit reached. Please wait a minute and try again.',
+          error: rateLimitMessage(repoCheck.rateLimitReset),
         });
       }
       if (repoCheck.status >= 500) {
@@ -681,10 +543,10 @@ export default async function handler(req: any, res: any) {
     }
 
     const ghUserRes = await fetchGitHubJson(`/user/${encodeURIComponent(verifiedGitHubId)}`);
-    if (ghUserRes.status === 403 || ghUserRes.status === 429) {
+    if (ghUserRes.rateLimited) {
       return res.status(429).json({
         success: false,
-        error: 'GitHub API rate limit reached. Please wait a minute and try again.',
+        error: rateLimitMessage(ghUserRes.rateLimitReset),
       });
     }
     if (ghUserRes.status !== 200 || typeof ghUserRes.data?.login !== 'string') {
@@ -772,6 +634,9 @@ export default async function handler(req: any, res: any) {
       results: grade.results,
     });
   } catch (err: any) {
+    if (err instanceof GitHubRateLimitError) {
+      return res.status(429).json({ success: false, error: err.message });
+    }
     console.error('[quest-check] Error:', err);
     return res.status(500).json({
       success: false,
