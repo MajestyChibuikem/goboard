@@ -545,15 +545,20 @@ export const DocsPage: React.FC = () => {
     const querySection = params.get('section') || '';
     const target = hashSection || querySection;
 
-    if (target && DOC_SECTIONS.some((s) => s.id === target)) {
-      setActiveSection(target);
+    // A hash can name a whole chapter or a subsection inside one (e.g. #projects-rejection).
+    const parent = target
+      ? DOC_SECTIONS.find((s) => s.id === target || s.subHeadings?.some((h) => h.id === target))
+      : undefined;
+
+    if (target && parent) {
+      setActiveSection(parent.id);
       setTimeout(() => {
         const el = document.getElementById(target);
         if (el) {
           const y = el.getBoundingClientRect().top + window.scrollY - 90;
           window.scrollTo({ top: y, behavior: 'smooth' });
         }
-      }, 60);
+      }, parent.id === target ? 60 : 150);
     }
   }, [location.hash, location.search]);
 

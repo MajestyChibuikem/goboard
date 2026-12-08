@@ -70,6 +70,10 @@ export interface Project {
   authorUid?: string;
   authorPhotoURL?: string | null;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
+  rejectionCode?: string;
+  rejectedAt?: string;
+  resubmittedAt?: string;
   // Suspension fields
   isSuspended?: boolean;
   suspendedBy?: string;

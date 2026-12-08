@@ -1,3 +1,4 @@
+import { mergeTechStack } from '../shared/techStack';
 import {
   collection,
   doc,
@@ -177,6 +178,10 @@ function projectFromDoc(docSnap: any): Project {
     // Firestore-specific fields passed through
     ...(d.authorUid && { authorUid: d.authorUid }),
     ...(d.approvalStatus && { approvalStatus: d.approvalStatus }),
+    ...(d.rejectionReason && { rejectionReason: d.rejectionReason }),
+    ...(d.rejectionCode && { rejectionCode: d.rejectionCode }),
+    ...(d.rejectedAt && { rejectedAt: d.rejectedAt }),
+    ...(d.resubmittedAt && { resubmittedAt: d.resubmittedAt }),
     ...(d.isSuspended && { isSuspended: d.isSuspended }),
     ...(d.suspendedBy && { suspendedBy: d.suspendedBy }),
     ...(d.suspendedAt && { suspendedAt: d.suspendedAt }),
@@ -279,65 +284,56 @@ export function subscribeToProjects(
   };
 }
 
-async function checkProjectAvailabilityClientFallback(title: string): Promise<{
-  available: boolean;
-  titleTaken: boolean;
-  slug: string;
-  message?: string;
-}> {
-  const normalized = title.trim().toLowerCase();
-  let baseSlug = generateSlug(title);
-  if (!baseSlug) baseSlug = `project-${Date.now().toString().slice(-4)}`;
-
-  try {
-    const approvedSnap = await getDocs(
-      query(projectsCol, where('approvalStatus', '==', 'approved'))
-    );
-    const takenSlugs = new Set<string>();
-    for (const d of approvedSnap.docs) {
-      const data = d.data();
-      const docTitleLower = String(data.titleLower || data.title || '').trim().toLowerCase();
-      if (docTitleLower === normalized) {
-        return {
-          available: false,
-          titleTaken: true,
-          slug: baseSlug,
-          message: 'A project with this name already exists. Please choose a different title.',
-        };
-      }
-      if (data.slug) {
-        takenSlugs.add(String(data.slug));
-      }
-    }
-
-    let slug = baseSlug;
-    let counter = 1;
-    while (takenSlugs.has(slug)) {
-      counter += 1;
-      slug = `${baseSlug}-${counter}`;
-    }
-
-    return {
-      available: true,
-      titleTaken: false,
-      slug,
-    };
-  } catch (err) {
-    console.warn('Client availability check fallback failed, using generated slug:', err);
-    return {
-      available: true,
-      titleTaken: false,
-      slug: `${baseSlug}-${Date.now().toString().slice(-4)}`,
-    };
-  }
-}
-
-export async function checkProjectAvailability(title: string): Promise<{
+type ProjectAvailability = {
   available: boolean;
   titleTaken: boolean;
   slug?: string;
   message?: string;
-}> {
+};
+
+const TITLE_TAKEN_MESSAGE = 'A project with this name already exists. Please choose a different title.';
+
+/**
+ * Used only when the server check is unreachable. One indexed query for an approved
+ * project with the same title (the rules only let clients read approved projects),
+ * instead of downloading every project.
+ */
+async function checkProjectAvailabilityClientFallback(title: string): Promise<ProjectAvailability> {
+  const normalized = title.trim().toLowerCase();
+  const baseSlug = generateSlug(title) || 'project';
+  const uniqueSlug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
+
+  try {
+    const snap = await getDocs(
+      query(
+        projectsCol,
+        where('approvalStatus', '==', 'approved'),
+        where('titleLower', '==', normalized),
+        limit(1)
+      )
+    );
+    if (!snap.empty) {
+      return { available: false, titleTaken: true, slug: baseSlug, message: TITLE_TAKEN_MESSAGE };
+    }
+  } catch (err) {
+    console.warn('Client availability check failed, using generated slug:', err);
+  }
+  return { available: true, titleTaken: false, slug: uniqueSlug };
+}
+
+// The modal checks the title as the student types and createProject checks again on
+// submit. A short cache keeps that second check from costing another round trip.
+const availabilityCache = new Map<string, { at: number; result: ProjectAvailability }>();
+const AVAILABILITY_CACHE_MS = 30_000;
+
+export async function checkProjectAvailability(title: string): Promise<ProjectAvailability> {
+  const key = title.trim().toLowerCase();
+  const cached = availabilityCache.get(key);
+  if (cached && Date.now() - cached.at < AVAILABILITY_CACHE_MS) {
+    return cached.result;
+  }
+
+  let result: ProjectAvailability | null = null;
   try {
     const currentUser = auth.currentUser;
     const token = currentUser ? await currentUser.getIdToken() : '';
@@ -352,15 +348,15 @@ export async function checkProjectAvailability(title: string): Promise<{
 
     if (response.ok) {
       const data = await response.json();
-      if (!data.fallback) {
-        return data;
-      }
+      if (!data.fallback) result = data;
     }
   } catch (err) {
     console.warn('Server availability check unreachable, falling back to client check:', err);
   }
 
-  return checkProjectAvailabilityClientFallback(title);
+  if (!result) result = await checkProjectAvailabilityClientFallback(title);
+  availabilityCache.set(key, { at: Date.now(), result });
+  return result;
 }
 
 export async function isProjectTitleTaken(title: string): Promise<boolean> {
@@ -380,7 +376,7 @@ export async function createProject(
   // Enforce unique title & secure slug generation via server endpoint
   const availability = await checkProjectAvailability(data.title);
   if (availability.titleTaken) {
-    throw new Error(availability.message || 'A project with this name already exists. Please choose a different title.');
+    throw new Error(availability.message || TITLE_TAKEN_MESSAGE);
   }
 
   const slug = availability.slug || generateSlug(data.title) || `project-${Date.now().toString().slice(-4)}`;
@@ -403,8 +399,10 @@ export async function createProject(
     xpMilestonesAwarded: [],
   });
 
-  // Report submission event to server-authoritative XP engine (with ledger-backed client fallback)
-  await reportXpEvent({ type: 'PROJECT_SUBMITTED', projectId: docRef.id }).catch(console.warn);
+  // The project is saved; the XP award doesn't need to hold up the modal. A failed
+  // award is queued by reportXpEvent and retried.
+  availabilityCache.delete(data.title.trim().toLowerCase());
+  void reportXpEvent({ type: 'PROJECT_SUBMITTED', projectId: docRef.id }).catch(console.warn);
 
   return docRef.id;
 }
@@ -797,13 +795,19 @@ export async function approveProject(projectId: string) {
   }
 }
 
-export async function rejectProject(projectId: string, reason?: string) {
+export async function rejectProject(projectId: string, reason: string, code: string = 'other') {
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) {
+    throw new Error('A rejection reason is required so the student knows what to fix.');
+  }
   const projectRef = doc(db, 'projects', projectId);
   const projectSnap = await getDoc(projectRef);
 
   await updateProjectField(projectId, {
     approvalStatus: 'rejected',
-    rejectionReason: reason || '',
+    rejectionReason: trimmedReason,
+    rejectionCode: code,
+    rejectedAt: new Date().toISOString(),
   });
 
   // Create notification for project author
@@ -817,8 +821,8 @@ export async function rejectProject(projectId: string, reason?: string) {
         triggerDisplayName: 'Admin',
         projectId,
         projectTitle: project.title,
-        message: `Your project "${project.title}" was not approved`,
-        previewText: reason || 'No reason provided',
+        message: `Your project "${project.title}" was not approved. Open it to see why and resubmit.`,
+        previewText: trimmedReason,
         viewedAt: null,
         link: {
           type: 'project',
@@ -827,6 +831,14 @@ export async function rejectProject(projectId: string, reason?: string) {
       });
     }
   }
+}
+
+/** Author sends a rejected project back to the review queue (after fixing it). */
+export async function resubmitProject(projectId: string): Promise<void> {
+  await updateDoc(doc(db, 'projects', projectId), {
+    approvalStatus: 'pending',
+    resubmittedAt: new Date().toISOString(),
+  });
 }
 
 export async function suspendProject(
@@ -2498,13 +2510,17 @@ export async function syncAndSaveProjectGitHub(
     contributionAreas?: string[];
     accessToken?: string;
   }
-): Promise<{ githubMeta: ProjectGitHubMeta; contributorUids: string[] }> {
+): Promise<{ githubMeta: ProjectGitHubMeta; contributorUids: string[]; techStack?: string[] }> {
   const parsed = parseGitHubRepoUrl(repoUrl);
   if (!parsed) {
     throw new Error('Please provide a valid GitHub repository URL.');
   }
 
-  const { meta } = await fetchGitHubRepoMetadata(repoUrl, options?.accessToken);
+  const projectRef = doc(db, 'projects', projectId);
+  const [{ meta }, projectSnap] = await Promise.all([
+    fetchGitHubRepoMetadata(repoUrl, options?.accessToken),
+    getDoc(projectRef),
+  ]);
   const { matchedContributors, contributorUids } = await matchGitHubContributorsToUsers(
     meta.contributors
   );
@@ -2526,10 +2542,24 @@ export async function syncAndSaveProjectGitHub(
     updates.contributionAreas = options.contributionAreas;
   }
 
-  const projectRef = doc(db, 'projects', projectId);
+  // Keep the tech stack in step with the repo's languages (manual entries are kept).
+  let techStack: string[] | undefined;
+  if (projectSnap.exists()) {
+    const data = projectSnap.data();
+    const merged = mergeTechStack(data.techStack, data.techStackAuto, meta.languages);
+    const changed =
+      JSON.stringify(merged.techStack) !== JSON.stringify(data.techStack || []) ||
+      JSON.stringify(merged.techStackAuto) !== JSON.stringify(data.techStackAuto || []);
+    if (changed) {
+      updates.techStack = merged.techStack;
+      updates.techStackAuto = merged.techStackAuto;
+    }
+    techStack = merged.techStack;
+  }
+
   await updateDoc(projectRef, updates);
 
-  return { githubMeta: enrichedMeta, contributorUids };
+  return { githubMeta: enrichedMeta, contributorUids, techStack };
 }
 
 export async function updateProjectCollaborationSettings(

@@ -284,3 +284,74 @@ describe('project votes', () => {
     );
   });
 });
+
+describe('project rejection and resubmit', () => {
+  const seedRejected = async (extra: Record<string, unknown> = {}) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'projects', 'p2'), {
+        authorUid: ALICE,
+        title: 'Alice project',
+        approvalStatus: 'rejected',
+        rejectionReason: 'Repo is private.',
+        rejectionCode: 'repo_unreachable',
+        likes: 0,
+        comments: [],
+        updates: [],
+        ...extra,
+      });
+    });
+  };
+
+  it('author can resubmit a rejected project', async () => {
+    await seedRejected();
+    await assertSucceeds(
+      updateDoc(doc(as(ALICE), 'projects', 'p2'), {
+        approvalStatus: 'pending',
+        resubmittedAt: new Date().toISOString(),
+      })
+    );
+  });
+
+  it('author cannot self-approve', async () => {
+    await seedRejected();
+    await assertFails(
+      updateDoc(doc(as(ALICE), 'projects', 'p2'), { approvalStatus: 'approved' })
+    );
+  });
+
+  it('author cannot erase the rejection reason', async () => {
+    await seedRejected();
+    await assertFails(
+      updateDoc(doc(as(ALICE), 'projects', 'p2'), { rejectionReason: '' })
+    );
+  });
+
+  it('suspended projects cannot be resubmitted', async () => {
+    await seedRejected({ isSuspended: true });
+    await assertFails(
+      updateDoc(doc(as(ALICE), 'projects', 'p2'), {
+        approvalStatus: 'pending',
+        resubmittedAt: new Date().toISOString(),
+      })
+    );
+  });
+
+  it('other users cannot resubmit someone else\'s project', async () => {
+    await seedRejected();
+    await assertFails(
+      updateDoc(doc(as(BOB), 'projects', 'p2'), {
+        approvalStatus: 'pending',
+        resubmittedAt: new Date().toISOString(),
+      })
+    );
+  });
+
+  it('approved projects cannot be flipped to pending by the author', async () => {
+    await assertFails(
+      updateDoc(doc(as(BOB), 'projects', 'p1'), {
+        approvalStatus: 'pending',
+        resubmittedAt: new Date().toISOString(),
+      })
+    );
+  });
+});

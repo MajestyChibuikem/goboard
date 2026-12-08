@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   CampaignConfig,
   CampaignSubmission,
@@ -51,6 +51,8 @@ import {
   Heart,
   Figma,
 } from 'lucide-react';
+
+const MODAL_ANIM_MS = 180;
 
 interface CampaignHubModalProps {
   initialTab?: CampaignHubTab;
@@ -112,14 +114,24 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   const [submittingDesign, setSubmittingDesign] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Start the Firestore listener after the open animation, so the snapshot work
+  // doesn't compete with the first frames of the modal.
   useEffect(() => {
-    const unsub = subscribeToCampaignSubmissions(
-      (items) => setSubmissions(items),
-      'approved_or_winner',
-      user?.uid
-    );
-    return () => unsub();
+    let unsub: (() => void) | null = null;
+    const timer = setTimeout(() => {
+      unsub = subscribeToCampaignSubmissions(
+        (items) => setSubmissions(items),
+        'approved_or_winner',
+        user?.uid
+      );
+    }, MODAL_ANIM_MS);
+    return () => {
+      clearTimeout(timer);
+      unsub?.();
+    };
   }, [user?.uid]);
+
+  const reduceMotion = useReducedMotion();
 
   // Starter Checklist & Quest Progress
   const isForgeConnected = Boolean(profile?.githubProfile?.username);
@@ -401,11 +413,19 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm">
+    <motion.div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: MODAL_ANIM_MS / 1000, ease: 'easeOut' }}
+    >
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 12 }}
+        exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 8 }}
+        transition={{ duration: MODAL_ANIM_MS / 1000, ease: [0.2, 0.8, 0.2, 1] }}
+        style={{ willChange: 'transform, opacity' }}
         className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-neutral-950 rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Modal Header */}
@@ -1176,6 +1196,6 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
           )}
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
 };

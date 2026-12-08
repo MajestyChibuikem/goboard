@@ -713,84 +713,94 @@ export async function fetchRepoPullRequests(
 }
 
 // In-memory cache for repository commits to prevent spamming GitHub API
-const repoCommitsCache = new Map<string, { timestamp: number; commits: GitHubCommitItem[] }>();
+const repoCommitsCache = new Map<string, { timestamp: number; commits: GitHubCommitItem[]; hasMore?: boolean }>();
 const COMMITS_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 
 /**
  * Fetches recent commits for a public GitHub repository.
  * Useful for displaying live git activity alongside or as project build journey updates.
  */
-export async function fetchRepoRecentCommits(
+function mapGitHubCommit(c: any, owner: string, repo: string): GitHubCommitItem {
+  const sha = String(c.sha || '');
+  const rawMessage = String(c.commit?.message || 'Update');
+  const authorName =
+    c.author?.login ||
+    c.commit?.author?.name ||
+    c.commit?.committer?.name ||
+    'Developer';
+  return {
+    sha,
+    shortSha: sha.slice(0, 7) || 'commit',
+    message: rawMessage,
+    authorName,
+    authorUsername: c.author?.login || undefined,
+    authorAvatarUrl: c.author?.avatar_url || undefined,
+    date: c.commit?.author?.date || c.commit?.committer?.date || new Date().toISOString(),
+    htmlUrl: c.html_url || `https://github.com/${owner}/${repo}/commit/${sha}`,
+  };
+}
+
+export interface RepoCommitsPage {
+  commits: GitHubCommitItem[];
+  /** True when GitHub reports an older page of commits. */
+  hasMore: boolean;
+}
+
+/**
+ * One page of a repository's commit history, newest first. Pages start at 1 and hold
+ * up to 100 commits (GitHub's maximum), so the timeline can keep loading older history.
+ */
+export async function fetchRepoCommitsPage(
   repoUrl: string,
-  limit: number = 15,
+  page: number = 1,
+  perPage: number = 30,
   accessToken?: string
-): Promise<GitHubCommitItem[]> {
+): Promise<RepoCommitsPage> {
   const parsed = parseGitHubRepoUrl(repoUrl);
-  if (!parsed) return [];
+  if (!parsed) return { commits: [], hasMore: false };
 
   const { owner, repo } = parsed;
-  const cacheKey = `${owner.toLowerCase()}/${repo.toLowerCase()}:${limit}`;
+  const size = Math.max(1, Math.min(perPage, 100));
+  const pageNum = Math.max(1, Math.floor(page));
+  const cacheKey = `${owner.toLowerCase()}/${repo.toLowerCase()}:p${pageNum}:${size}`;
   const cached = repoCommitsCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < COMMITS_CACHE_TTL_MS) {
-    return cached.commits;
+    return { commits: cached.commits, hasMore: !!cached.hasMore };
   }
-
-  const headers = buildHeaders(accessToken);
 
   try {
     const res = await fetch(
       `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
         repo
-      )}/commits?per_page=${Math.min(limit, 30)}`,
-      { headers }
+      )}/commits?per_page=${size}&page=${pageNum}`,
+      { headers: buildHeaders(accessToken) }
     );
 
-    if (!res.ok) {
-      if (res.status === 404 || res.status === 409) {
-        // Empty repo without commits returns 409
-        return [];
-      }
-      return [];
-    }
+    // 409 = empty repository; anything else non-OK we treat as "no commits".
+    if (!res.ok) return { commits: [], hasMore: false };
 
     const data: any[] = await res.json();
-    if (!Array.isArray(data)) return [];
+    if (!Array.isArray(data)) return { commits: [], hasMore: false };
 
-    const commits: GitHubCommitItem[] = data.map((c) => {
-      const sha = String(c.sha || '');
-      const rawMessage = String(c.commit?.message || 'Update');
-      const authorName =
-        c.author?.login ||
-        c.commit?.author?.name ||
-        c.commit?.committer?.name ||
-        'Developer';
-      const authorUsername = c.author?.login || undefined;
-      const authorAvatarUrl = c.author?.avatar_url || undefined;
-      const date =
-        c.commit?.author?.date ||
-        c.commit?.committer?.date ||
-        new Date().toISOString();
-      const htmlUrl =
-        c.html_url || `https://github.com/${owner}/${repo}/commit/${sha}`;
+    const commits = data.map((c) => mapGitHubCommit(c, owner, repo));
+    const hasMore = /rel="next"/.test(res.headers.get('link') || '');
 
-      return {
-        sha,
-        shortSha: sha.slice(0, 7) || 'commit',
-        message: rawMessage,
-        authorName,
-        authorUsername,
-        authorAvatarUrl,
-        date,
-        htmlUrl,
-      };
-    });
-
-    repoCommitsCache.set(cacheKey, { timestamp: Date.now(), commits });
-    return commits;
+    repoCommitsCache.set(cacheKey, { timestamp: Date.now(), commits, hasMore });
+    return { commits, hasMore };
   } catch (err) {
-    console.warn('fetchRepoRecentCommits failed:', err);
-    return [];
+    console.warn('fetchRepoCommitsPage failed:', err);
+    return { commits: [], hasMore: false };
   }
+}
+
+/** The most recent commits (first page only). */
+export async function fetchRepoRecentCommits(
+  repoUrl: string,
+  limit: number = 15,
+  accessToken?: string
+): Promise<GitHubCommitItem[]> {
+  const { commits } = await fetchRepoCommitsPage(repoUrl, 1, limit, accessToken);
+  return commits;
 }
 
 export type { GitHubCommitItem };
