@@ -436,7 +436,7 @@ export default async function handler(req: any, res: any) {
   try {
     const [
       { FieldValue },
-      { getAdminDb, verifyAuth, hasServiceAccountCredentials },
+      { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId },
       { XP_VALUES },
       { getTodayString, readXpGrantState, applyXpGrantInTransaction, XpTransactionAccumulator },
     ] = await Promise.all([
@@ -446,64 +446,42 @@ export default async function handler(req: any, res: any) {
       import('./_lib/ledger.js'),
     ]);
 
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const action = body.action || 'check_quest';
-    const canUseAdminDb = hasServiceAccountCredentials();
-
-    let uid = '';
+    let body: any;
     try {
-      const authRes = await verifyAuth(req);
-      uid = authRes.uid;
-    } catch (err: any) {
-      if (action === 'approve_campaign_submission') {
-        return res.status(200).json({
-          success: true,
-          awarded: 0,
-          fallbackToClient: true,
-        });
-      }
-      if (action === 'check_quest' || action === 'validate_campaign_repo') {
-        return res.status(401).json({
-          success: false,
-          error: err?.message || 'Unauthorized: Invalid or missing token.',
-        });
-      }
-      if (!req.headers?.authorization && !req.headers?.Authorization) {
-        return res.status(401).json({ error: err?.message || 'Unauthorized: Invalid or missing token' });
-      }
+      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    } catch {
+      return res.status(400).json({ success: false, error: 'Invalid JSON body.' });
     }
+    const action = body.action || 'check_quest';
 
-    if ((action === 'check_quest' || action === 'validate_campaign_repo') && !uid) {
-      return res.status(401).json({
+    if (!hasServiceAccountCredentials()) {
+      console.error('[quest-check] Firebase Admin credentials are not configured.');
+      return res.status(503).json({
         success: false,
-        error: 'Unauthorized: Authentication required.',
+        error: 'The quest service is temporarily unavailable. Please try again later.',
       });
     }
 
-    let userData: Record<string, any> | null = null;
-    if (canUseAdminDb && uid) {
-      try {
-        const adminDb = getAdminDb();
-        const userRef = adminDb.collection('users').doc(uid);
-        const userSnap = await userRef.get();
-        if (userSnap.exists) {
-          userData = userSnap.data() || null;
-        }
-      } catch (dbErr) {
-        console.warn('[quest-check] Admin DB read failed, using client fallback context:', dbErr);
-      }
+    let authResult: Awaited<ReturnType<typeof verifyAuth>>;
+    try {
+      authResult = await verifyAuth(req);
+    } catch (err: any) {
+      return res.status(err?.status || 401).json({
+        success: false,
+        error: err?.message || 'Unauthorized: Invalid or missing token.',
+      });
     }
+    const uid = authResult.uid;
+
+    const adminDb = getAdminDb();
+    const userSnap = await adminDb.collection('users').doc(uid).get();
+    if (!userSnap.exists) {
+      return res.status(404).json({ success: false, error: 'User profile not found.' });
+    }
+    const userData: Record<string, any> = userSnap.data() || {};
 
     // ── Action 3: Admin Approve Campaign Submission (+50 XP) ──
     if (action === 'approve_campaign_submission') {
-      if (!canUseAdminDb || !userData) {
-        return res.status(200).json({
-          success: true,
-          awarded: 0,
-          fallbackToClient: true,
-        });
-      }
-
       if (userData.isAdmin !== true) {
         return res.status(403).json({
           success: false,
@@ -516,7 +494,6 @@ export default async function handler(req: any, res: any) {
         return res.status(400).json({ success: false, error: 'submissionId is required.' });
       }
 
-      const adminDb = getAdminDb();
       const subRef = adminDb.collection('campaignSubmissions').doc(submissionId);
       const subSnap = await subRef.get();
       if (!subSnap.exists) {
@@ -595,14 +572,12 @@ export default async function handler(req: any, res: any) {
 
     // ── Action 2: Validate Campaign Submission Repo ──
     if (action === 'validate_campaign_repo') {
-      if (userData) {
-        const userXp = userData.xp || 0;
-        if (userXp < 100 && !userData.isAdmin) {
-          return res.status(403).json({
-            success: false,
-            error: `You need at least 100 XP to submit to the GoUni Prayer Book Redesign Campaign (current: ${userXp} XP).`,
-          });
-        }
+      const userXp = Number(userData.xp) || 0;
+      if (userXp < 100 && !userData.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: `You need at least 100 XP to submit to the GoUni Prayer Book Redesign Campaign (current: ${userXp} XP).`,
+        });
       }
 
       const repoUrl = String(body.repoUrl || '').trim();
@@ -694,23 +669,34 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ error: `Unknown questId: ${questId}` });
     }
 
-    const githubUsername = String(
-      userData?.githubProfile?.username ||
-        userData?.githubUsernameLower ||
-        body.githubUsername ||
-        ''
-    ).trim();
-    if (!githubUsername) {
-      return res.status(400).json({
+    // Quests are graded against the GitHub account linked through OAuth (Firebase Auth),
+    // never a username the student typed or sent in the request.
+    const verifiedGitHubId = getVerifiedGitHubId(authResult);
+    if (!verifiedGitHubId) {
+      return res.status(403).json({
         success: false,
-        error: 'Please link your GitHub account on GoBoard before running the Quest Checker.',
+        error:
+          'Connect your GitHub account with the "Connect GitHub" button (GitHub sign-in) before running the Quest Checker.',
       });
     }
 
-    const completedQuests: string[] = Array.isArray(userData?.completedQuests)
-      ? userData!.completedQuests
-      : Array.isArray(body.completedQuests)
-      ? body.completedQuests
+    const ghUserRes = await fetchGitHubJson(`/user/${encodeURIComponent(verifiedGitHubId)}`);
+    if (ghUserRes.status === 403 || ghUserRes.status === 429) {
+      return res.status(429).json({
+        success: false,
+        error: 'GitHub API rate limit reached. Please wait a minute and try again.',
+      });
+    }
+    if (ghUserRes.status !== 200 || typeof ghUserRes.data?.login !== 'string') {
+      return res.status(502).json({
+        success: false,
+        error: 'Could not look up your GitHub account. Please retry shortly.',
+      });
+    }
+    const githubUsername: string = ghUserRes.data.login;
+
+    const completedQuests: string[] = Array.isArray(userData.completedQuests)
+      ? userData.completedQuests
       : [];
 
     if (
@@ -736,52 +722,41 @@ export default async function handler(req: any, res: any) {
         : XP_VALUES.QUEST_2_SHELL_BASICS;
 
     let xpAwarded = 0;
-    let newTotalXp = Number(userData?.xp) || 0;
-    let newTotalSeasonXp = Number(userData?.seasonXp) || 0;
-    let clientShouldAwardXp = false;
+    let newTotalXp = Number(userData.xp) || 0;
+    let newTotalSeasonXp = Number(userData.seasonXp) || 0;
 
     if (allPassed) {
-      if (canUseAdminDb && userData) {
-        try {
-          const adminDb = getAdminDb();
-          const today = getTodayString();
-          const ledgerId = `quest_${questId}_${uid}`;
+      const today = getTodayString();
+      const ledgerId = `quest_${questId}_${uid}`;
 
-          const grantResult = await adminDb.runTransaction(async (tx) => {
-            const readState = await readXpGrantState(
-              tx,
-              adminDb,
-              ledgerId,
-              uid,
-              rewardAmount,
-              today,
-              true // Bypass daily cap for one-time quest curriculum milestones
-            );
+      const grantResult = await adminDb.runTransaction(async (tx) => {
+        const readState = await readXpGrantState(
+          tx,
+          adminDb,
+          ledgerId,
+          uid,
+          rewardAmount,
+          today,
+          true // Bypass daily cap for one-time quest curriculum milestones
+        );
 
-            return applyXpGrantInTransaction(
-              tx,
-              adminDb,
-              ledgerId,
-              uid,
-              readState,
-              `QUEST_COMPLETED:${questId}`,
-              today,
-              { questId, githubUsername },
-              {
-                completedQuests: FieldValue.arrayUnion(questId),
-              }
-            );
-          });
-          xpAwarded = grantResult.awarded;
-          newTotalXp = grantResult.newTotalXp;
-          newTotalSeasonXp = grantResult.newTotalSeasonXp;
-        } catch (txErr) {
-          console.warn('[quest-check] Admin DB transaction failed, delegating XP grant to client:', txErr);
-          clientShouldAwardXp = true;
-        }
-      } else {
-        clientShouldAwardXp = true;
-      }
+        return applyXpGrantInTransaction(
+          tx,
+          adminDb,
+          ledgerId,
+          uid,
+          readState,
+          `QUEST_COMPLETED:${questId}`,
+          today,
+          { questId, githubUsername, githubId: verifiedGitHubId },
+          {
+            completedQuests: FieldValue.arrayUnion(questId),
+          }
+        );
+      });
+      xpAwarded = grantResult.awarded;
+      newTotalXp = grantResult.newTotalXp;
+      newTotalSeasonXp = grantResult.newTotalSeasonXp;
     }
 
     return res.status(200).json({
@@ -792,7 +767,6 @@ export default async function handler(req: any, res: any) {
       xpAwarded,
       newTotalXp,
       newTotalSeasonXp,
-      clientShouldAwardXp,
       rewardAmount,
       repoUrl: grade.repoUrl,
       results: grade.results,
@@ -801,7 +775,7 @@ export default async function handler(req: any, res: any) {
     console.error('[quest-check] Error:', err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Internal server error while checking quest.',
+      error: 'Internal server error while checking quest. Please retry.',
     });
   }
 }

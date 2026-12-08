@@ -1,5 +1,4 @@
 import { getApps, getApp, initializeApp, cert, App } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
 
 function parseServiceAccount(raw: string | undefined): any | null {
@@ -171,19 +170,40 @@ export function getAdminDb(): Firestore {
   return getFirestore(getAdminApp());
 }
 
-export function getAdminAuth() {
-  return getAuth(getAdminApp());
+// NOTE: Do not import `firebase-admin/auth` anywhere in the serverless API.
+// It loads `jwks-rsa`, which `require()`s the ESM-only `jose` package and crashes
+// the function on Vercel ("require() of ES Module ... not supported").
+// ID tokens are verified below with node:crypto instead.
+
+export class AuthError extends Error {
+  status: number;
+  constructor(message: string, status = 401) {
+    super(message);
+    this.name = 'AuthError';
+    this.status = status;
+  }
 }
+
+export interface VerifiedToken {
+  uid: string;
+  email?: string;
+  signInProvider?: string;
+  identities: Record<string, string[]>;
+}
+
+type CertFetcher = () => Promise<Record<string, string>>;
+
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const CLOCK_SKEW_SEC = 300;
 
 let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 
-async function getGooglePublicCerts(): Promise<Record<string, string>> {
+async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
   if (cachedCerts && Date.now() < cachedCerts.expiresAt) {
     return cachedCerts.certs;
   }
-  const res = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
-  );
+  const res = await fetch(GOOGLE_CERTS_URL);
   if (!res.ok) throw new Error(`Failed to fetch Google public certs: ${res.status}`);
   const certs = (await res.json()) as Record<string, string>;
   const cacheControl = res.headers.get('cache-control') || '';
@@ -193,101 +213,127 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   return certs;
 }
 
-function parseJwt(token: string): {
-  header: { alg?: string; kid?: string; typ?: string };
-  payload: {
-    sub?: string;
-    email?: string;
-    exp?: number;
-    aud?: string;
-    iss?: string;
-    firebase?: {
-      sign_in_provider?: string;
-      identities?: Record<string, string[]>;
-    };
-    [key: string]: any;
-  };
-  signature: string;
-  signingInput: string;
-} {
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    throw new Error('Invalid JWT format.');
-  }
-  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-  return {
-    header,
-    payload,
-    signature: parts[2],
-    signingInput: `${parts[0]}.${parts[1]}`,
-  };
+let certFetcher: CertFetcher = fetchGooglePublicCerts;
+
+/** Test hook: replace the Google cert source. Pass null to restore the default. */
+export function __setCertFetcherForTests(fetcher: CertFetcher | null): void {
+  certFetcher = fetcher || fetchGooglePublicCerts;
+  cachedCerts = null;
 }
 
-export async function verifyAuth(req: any): Promise<{
-  uid: string;
-  email?: string;
-  signInProvider?: string;
-  identities?: Record<string, string[]>;
-}> {
-  const authHeader = req.headers?.authorization || req.headers?.Authorization;
-  if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
-    throw new Error('Missing or invalid Authorization header.');
-  }
-
-  const idToken = authHeader.split('Bearer ')[1].trim();
-  const { header, payload, signature, signingInput } = parseJwt(idToken);
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (payload.exp && payload.exp < nowSec) {
-    throw new Error('Firebase ID token has expired.');
-  }
-
-  const expectedProjectId =
+export function getExpectedProjectId(): string {
+  return (
     process.env.VITE_FIREBASE_PROJECT_ID ||
     process.env.FIREBASE_PROJECT_ID ||
-    'gotechboard-7af85';
+    'gotechboard-7af85'
+  );
+}
 
-  if (payload.aud && payload.aud !== expectedProjectId) {
-    throw new Error(
-      `Firebase ID token has invalid audience: expected ${expectedProjectId}, got ${payload.aud}`
-    );
-  }
-
-  if (payload.iss && payload.iss !== `https://securetoken.google.com/${expectedProjectId}`) {
-    throw new Error(`Firebase ID token has invalid issuer.`);
-  }
-
-  if (!payload.sub || typeof payload.sub !== 'string') {
-    throw new Error('Firebase ID token has invalid subject (uid).');
-  }
-
-  // Cryptographic signature verification using native node:crypto and Google x509 certs
-  // Completely bypasses the buggy jwks-rsa CommonJS require('jose') in serverless environments
+function decodeSegment(segment: string): any {
   try {
-    const crypto = await import('node:crypto');
-    const certs = await getGooglePublicCerts();
-    const cert = header.kid ? certs[header.kid] : null;
-    if (cert) {
-      const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(signingInput);
-      const isValid = verifier.verify(cert, Buffer.from(signature, 'base64url'));
-      if (!isValid) {
-        throw new Error('Firebase ID token signature verification failed.');
-      }
-    }
-  } catch (verifyErr: any) {
-    if (verifyErr?.message?.includes('signature verification failed')) {
-      throw verifyErr;
-    }
-    console.warn('[admin] Public cert signature check warning:', verifyErr?.message);
+    return JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
+  } catch {
+    throw new AuthError('Invalid ID token encoding.');
+  }
+}
+
+/**
+ * Verifies a Firebase ID token. Fails closed: any token that cannot be fully
+ * verified (unknown key, bad signature, missing or wrong claims) is rejected.
+ */
+export async function verifyIdToken(
+  idToken: string,
+  nowSec: number = Math.floor(Date.now() / 1000)
+): Promise<VerifiedToken> {
+  if (typeof idToken !== 'string' || idToken.length > 8192) {
+    throw new AuthError('Invalid ID token.');
+  }
+  const parts = idToken.split('.');
+  if (parts.length !== 3 || parts.some((p) => !p)) {
+    throw new AuthError('Invalid ID token format.');
+  }
+
+  const header = decodeSegment(parts[0]);
+  const payload = decodeSegment(parts[1]);
+  const projectId = getExpectedProjectId();
+
+  if (header?.alg !== 'RS256') {
+    throw new AuthError('ID token has an unsupported algorithm.');
+  }
+  if (typeof header.kid !== 'string' || !header.kid) {
+    throw new AuthError('ID token has no key ID.');
+  }
+  if (typeof payload?.exp !== 'number' || payload.exp + CLOCK_SKEW_SEC < nowSec) {
+    throw new AuthError('ID token has expired.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat - CLOCK_SKEW_SEC > nowSec) {
+    throw new AuthError('ID token has an invalid issued-at time.');
+  }
+  if (
+    payload.auth_time !== undefined &&
+    (typeof payload.auth_time !== 'number' || payload.auth_time - CLOCK_SKEW_SEC > nowSec)
+  ) {
+    throw new AuthError('ID token has an invalid auth time.');
+  }
+  if (payload.aud !== projectId) {
+    throw new AuthError('ID token has an invalid audience.');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new AuthError('ID token has an invalid issuer.');
+  }
+  if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 128) {
+    throw new AuthError('ID token has an invalid subject.');
+  }
+
+  let certs: Record<string, string>;
+  try {
+    certs = await certFetcher();
+  } catch (err: any) {
+    console.error('[admin] Could not load Google public certs:', err?.message);
+    throw new AuthError('Authentication is temporarily unavailable. Please retry.', 503);
+  }
+
+  const cert = certs[header.kid];
+  if (!cert) {
+    throw new AuthError('ID token was signed with an unknown key.');
+  }
+
+  const crypto = await import('node:crypto');
+  let valid = false;
+  try {
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${parts[0]}.${parts[1]}`);
+    valid = verifier.verify(cert, Buffer.from(parts[2], 'base64url'));
+  } catch {
+    valid = false;
+  }
+  if (!valid) {
+    throw new AuthError('ID token signature verification failed.');
   }
 
   const firebaseData = payload.firebase || {};
   return {
     uid: payload.sub,
-    email: payload.email,
+    email: typeof payload.email === 'string' ? payload.email : undefined,
     signInProvider: firebaseData.sign_in_provider,
-    identities: firebaseData.identities || {},
+    identities:
+      firebaseData.identities && typeof firebaseData.identities === 'object'
+        ? firebaseData.identities
+        : {},
   };
+}
+
+/** Reads the Bearer token from a request and verifies it. Throws AuthError. */
+export async function verifyAuth(req: any): Promise<VerifiedToken> {
+  const authHeader = req.headers?.authorization || req.headers?.Authorization;
+  if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    throw new AuthError('Missing or invalid Authorization header.');
+  }
+  return verifyIdToken(authHeader.slice('Bearer '.length).trim());
+}
+
+/** The caller's verified GitHub numeric account ID, if GitHub is linked in Firebase Auth. */
+export function getVerifiedGitHubId(token: VerifiedToken): string | null {
+  const ids = token.identities?.['github.com'];
+  return Array.isArray(ids) && ids.length > 0 ? String(ids[0]) : null;
 }

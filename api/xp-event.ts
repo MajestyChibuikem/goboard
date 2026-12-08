@@ -18,7 +18,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     const [
-      { getAdminDb, getAdminAuth, verifyAuth, hasServiceAccountCredentials },
+      { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId },
       { XP_VALUES, XP_LIMITS },
       { getTodayString, readXpGrantState, applyXpGrantInTransaction, XpTransactionAccumulator },
       { fetchServerGitHubBundle },
@@ -37,31 +37,19 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ error: 'Event type is required.' });
     }
 
-    // If the server environment does not have Firebase Service Account credentials configured,
-    // return a 200 fallback signal so the client executes the Firestore transaction directly.
+    // XP is server-authoritative: without Admin credentials nothing can be granted.
     if (!hasServiceAccountCredentials()) {
-      return res.status(200).json({
-        success: true,
-        awarded: 0,
-        fallbackToClient: true,
-      });
+      console.error('[xp-event] Firebase Admin credentials are not configured.');
+      return res.status(503).json({ error: 'XP service is temporarily unavailable.' });
     }
 
     let callerUid: string;
-    let authResult: any;
+    let authResult: Awaited<ReturnType<typeof verifyAuth>>;
     try {
       authResult = await verifyAuth(req);
       callerUid = authResult.uid;
     } catch (err: any) {
-      const authHeader = req.headers?.authorization || req.headers?.Authorization;
-      if (!authHeader) {
-        return res.status(401).json({ error: err?.message || 'Unauthorized' });
-      }
-      return res.status(200).json({
-        success: true,
-        awarded: 0,
-        fallbackToClient: true,
-      });
+      return res.status(err?.status || 401).json({ error: err?.message || 'Unauthorized' });
     }
 
     // Provider gate: only accounts with Google or GitHub linked are eligible to earn XP
@@ -753,126 +741,109 @@ export default async function handler(req: any, res: any) {
         }
 
         const userData = userSnap.data() || {};
-        const {
-          githubUsername: bodyUsername,
-          githubId: bodyId,
-          profile: clientProfile,
-          accessToken: userAccessToken,
-        } = req.body || {};
+        const { githubUsername: bodyUsername, accessToken: userAccessToken } = req.body || {};
 
-        // 1. Resolve verified GitHub identity from Firebase Auth, body, or existing profile
-        let ghNumericId: string | undefined = bodyId ? String(bodyId) : undefined;
-        let ghUsername: string | undefined = bodyUsername || undefined;
+        // Only a GitHub account linked through Firebase Auth (OAuth) is "verified".
+        // A typed-in username is still saved for display, but never earns XP.
+        const verifiedGitHubId = getVerifiedGitHubId(authResult);
+        const knownUsername =
+          (typeof bodyUsername === 'string' && bodyUsername.trim()) ||
+          userData.githubProfile?.displayUsername ||
+          userData.githubProfile?.username ||
+          undefined;
 
-        try {
-          const authUser = await getAdminAuth().getUser(callerUid);
-          const ghProvider = authUser.providerData.find((p) => p.providerId === 'github.com');
-          if (ghProvider) {
-            ghNumericId = ghProvider.uid || ghNumericId;
-          }
-        } catch (authErr) {
-          console.warn('Could not inspect Firebase Auth providerData:', authErr);
-        }
-
-        if (
-          !ghNumericId &&
-          !ghUsername &&
-          !clientProfile?.username &&
-          !userData.githubProfile?.githubId &&
-          !userData.githubProfile?.username
-        ) {
+        if (!verifiedGitHubId && !knownUsername) {
           return res.status(400).json({
-            error: 'No verified GitHub account linked to your profile. Please connect GitHub first.',
+            error: 'No GitHub account linked to your profile. Please connect GitHub first.',
           });
         }
 
-        // 2. Fetch fresh bundle on the server using verified identity, or use clientProfile
         let freshProfile: any = null;
         try {
           freshProfile = await fetchServerGitHubBundle({
-            githubNumericId:
-              ghNumericId ||
-              (userData.githubProfile?.githubId ? String(userData.githubProfile.githubId) : undefined),
-            knownUsername:
-              ghUsername ||
-              clientProfile?.username ||
-              userData.githubProfile?.displayUsername ||
-              userData.githubProfile?.username,
-            userAccessToken: userAccessToken || undefined,
+            githubNumericId: verifiedGitHubId || undefined,
+            knownUsername: verifiedGitHubId ? undefined : knownUsername,
+            userAccessToken:
+              verifiedGitHubId && typeof userAccessToken === 'string' ? userAccessToken : undefined,
             previousRewardedDate: userData.lastRewardedCodingDate,
           });
-        } catch (fetchErr) {
-          console.warn('fetchServerGitHubBundle warning, using clientProfile fallback:', fetchErr);
-          if (clientProfile && clientProfile.username) {
-            freshProfile = clientProfile;
-          } else {
-            throw fetchErr;
-          }
+        } catch (fetchErr: any) {
+          console.warn('[xp-event] GitHub fetch failed during GITHUB_SYNC:', fetchErr?.message);
+          return res.status(502).json({ error: 'Could not reach GitHub. Please retry shortly.' });
         }
 
-        if (!freshProfile) {
-          return res.status(400).json({ error: 'Unable to retrieve GitHub profile.' });
+        if (!freshProfile?.username) {
+          return res.status(502).json({ error: 'Unable to retrieve GitHub profile.' });
         }
 
-        // 3. Calculate eligible coding XP (plus guaranteed first-time GitHub connection bonus)
+        const isVerified = Boolean(
+          verifiedGitHubId && String(freshProfile.githubId || '') === verifiedGitHubId
+        );
+        freshProfile.isVerifiedOAuth = isVerified;
+
+        // Coding-activity XP: only for verified accounts, once per new active day within 7 days
         const activeDate = freshProfile.lastActiveDate;
         const lastRewarded = userData.lastRewardedCodingDate;
-        let eligibleForXp = false;
-
-        if (activeDate) {
+        let eligibleForActiveXp = false;
+        if (isVerified && activeDate) {
           const activeMs = new Date(activeDate).getTime();
           const sevenDaysAgo = Date.now() - 7 * 86400000;
           if (activeMs >= sevenDaysAgo && (!lastRewarded || activeDate > lastRewarded)) {
-            eligibleForXp = true;
+            eligibleForActiveXp = true;
           }
         }
 
         const connectLedgerId = `github_connect_${callerUid}`;
-        const ledgerId = activeDate ? `github_${callerUid}_${activeDate}` : `github_${callerUid}_noop`;
+        const activeLedgerId = activeDate ? `github_${callerUid}_${activeDate}` : null;
         let awarded = 0;
 
         await db.runTransaction(async (tx) => {
-          const connectRead = await readXpGrantState(
-            tx,
-            db,
-            connectLedgerId,
-            callerUid,
-            XP_VALUES.GITHUB_CONNECT,
-            today,
-            true // First-time GitHub connection milestone bypasses daily cap
-          );
-
-          let readState: any = null;
-          if (eligibleForXp && activeDate && connectRead.alreadyGranted) {
-            readState = await readXpGrantState(
+          let connectRead: any = null;
+          if (isVerified) {
+            connectRead = await readXpGrantState(
               tx,
               db,
-              ledgerId,
+              connectLedgerId,
+              callerUid,
+              XP_VALUES.GITHUB_CONNECT,
+              today,
+              true // First-time GitHub connection milestone bypasses daily cap
+            );
+          }
+
+          let activeRead: any = null;
+          if (eligibleForActiveXp && activeLedgerId) {
+            activeRead = await readXpGrantState(
+              tx,
+              db,
+              activeLedgerId,
               callerUid,
               XP_VALUES.GITHUB_ACTIVE_DAY,
               today
             );
           }
 
-          // Writes
           const acc = new XpTransactionAccumulator();
-          const awardedConnect = acc.addGrant(
-            db,
-            connectLedgerId,
-            callerUid,
-            connectRead,
-            'GITHUB_CONNECT',
-            today,
-            { username: freshProfile.username }
-          );
+          let awardedConnect = 0;
+          if (connectRead) {
+            awardedConnect = acc.addGrant(
+              db,
+              connectLedgerId,
+              callerUid,
+              connectRead,
+              'GITHUB_CONNECT',
+              today,
+              { username: freshProfile.username, githubId: verifiedGitHubId }
+            );
+          }
 
           let awardedActive = 0;
-          if (readState) {
+          if (activeRead && activeLedgerId) {
             awardedActive = acc.addGrant(
               db,
-              ledgerId,
+              activeLedgerId,
               callerUid,
-              readState,
+              activeRead,
               'GITHUB_ACTIVE_DAY',
               today,
               { activeDate }
@@ -884,9 +855,10 @@ export default async function handler(req: any, res: any) {
             githubProfile: freshProfile,
             githubUsernameLower: freshProfile.username.toLowerCase(),
             githubSyncedAt: FieldValue.serverTimestamp(),
+            githubVerifiedId: isVerified ? verifiedGitHubId : null,
           };
 
-          if (awarded > 0 && activeDate) {
+          if (awardedActive > 0 && activeDate) {
             updatePayload.lastRewardedCodingDate = activeDate;
             freshProfile.lastRewardedCodingDate = activeDate;
             updatePayload.githubProfile = freshProfile;
@@ -898,15 +870,14 @@ export default async function handler(req: any, res: any) {
 
         const updatedUserSnap = await userRef.get();
         const updatedUserData = updatedUserSnap.data() || {};
-        const newTotalXp = Number(updatedUserData.xp) || 0;
-        const newTotalSeasonXp = Number(updatedUserData.seasonXp) || 0;
 
         return res.status(200).json({
           success: true,
           awarded,
+          verified: isVerified,
           profile: freshProfile,
-          newTotalXp,
-          newTotalSeasonXp,
+          newTotalXp: Number(updatedUserData.xp) || 0,
+          newTotalSeasonXp: Number(updatedUserData.seasonXp) || 0,
         });
       }
 
@@ -1055,9 +1026,8 @@ export default async function handler(req: any, res: any) {
           !existingIds.has(`onboarding_${callerUid}`);
 
         // 2. Check GitHub Connection XP (+15 XP)
-        const hasGitHub = Boolean(
-          userData.githubProfile?.username || userData.githubUsernameLower
-        );
+        // Only a verified (OAuth-linked) GitHub account earns the connection bonus
+        const hasGitHub = Boolean(getVerifiedGitHubId(authResult) && userData.githubVerifiedId);
         const ghLedgerRef = db.collection('xpLedger').doc(`github_connect_${callerUid}`);
         const ghSnap = await ghLedgerRef.get();
         const needsGitHubXp =
@@ -1113,10 +1083,13 @@ export default async function handler(req: any, res: any) {
           const writingId = writingDoc.id;
           const writingData = writingDoc.data() || {};
 
-          const submitLedgerRef = db.collection('xpLedger').doc(`submit_writing_${writingId}`);
-          const submitSnap = await submitLedgerRef.get();
+          const [submitSnap, wsubmitSnap] = await Promise.all([
+            db.collection('xpLedger').doc(`submit_writing_${writingId}`).get(),
+            db.collection('xpLedger').doc(`wsubmit_${writingId}`).get(),
+          ]);
           if (
             !submitSnap.exists &&
+            !wsubmitSnap.exists &&
             !existingIds.has(`submit_writing_${writingId}`) &&
             !existingIds.has(`wsubmit_${writingId}`)
           ) {
@@ -1124,10 +1097,13 @@ export default async function handler(req: any, res: any) {
           }
 
           if (writingData.approvalStatus === 'approved') {
-            const approveLedgerRef = db.collection('xpLedger').doc(`approve_writing_${writingId}`);
-            const approveSnap = await approveLedgerRef.get();
+            const [approveSnap, wapproveSnap] = await Promise.all([
+              db.collection('xpLedger').doc(`approve_writing_${writingId}`).get(),
+              db.collection('xpLedger').doc(`wapprove_${writingId}`).get(),
+            ]);
             if (
               !approveSnap.exists &&
+              !wapproveSnap.exists &&
               !existingIds.has(`approve_writing_${writingId}`) &&
               !existingIds.has(`wapprove_${writingId}`)
             ) {
@@ -1136,69 +1112,11 @@ export default async function handler(req: any, res: any) {
           }
         }
 
-        // 5. Check Completed Quests
-        const completedQuests: string[] = Array.isArray(userData.completedQuests)
-          ? userData.completedQuests
-          : [];
-        const pendingQuests: string[] = [];
-        for (const qId of completedQuests) {
-          const qLedgerId = `quest_${qId}_${callerUid}`;
-          const qSnap = await db.collection('xpLedger').doc(qLedgerId).get();
-          if (!qSnap.exists && !existingIds.has(qLedgerId)) {
-            pendingQuests.push(qId);
-          }
-        }
-
-        // Calculate expected cumulative milestone XP based on verified accomplishments
-        let expectedMilestoneXp = 0;
-        if (hasCompletedOnboarding) expectedMilestoneXp += XP_VALUES.ONBOARDING_COMPLETE;
-        if (hasGitHub) expectedMilestoneXp += XP_VALUES.GITHUB_CONNECT;
-        if (userProjectsSnap.size > 0) {
-          expectedMilestoneXp += XP_VALUES.FIRST_PROJECT;
-          for (const projDoc of userProjectsSnap.docs) {
-            expectedMilestoneXp += XP_VALUES.SUBMIT_PROJECT;
-            if (projDoc.data()?.approvalStatus === 'approved') {
-              expectedMilestoneXp += XP_VALUES.PROJECT_APPROVED;
-            }
-          }
-        }
-        for (const writingDoc of userWritingsSnap.docs) {
-          expectedMilestoneXp += XP_VALUES.SUBMIT_PROJECT;
-          if (writingDoc.data()?.approvalStatus === 'approved') {
-            expectedMilestoneXp += XP_VALUES.PROJECT_APPROVED;
-          }
-        }
-        for (const qId of completedQuests) {
-          expectedMilestoneXp +=
-            qId === 'quest_1_baby_steps'
-              ? XP_VALUES.QUEST_1_BABY_STEPS
-              : XP_VALUES.QUEST_2_SHELL_BASICS;
-        }
-
+        // Quests are NOT reconciled here: quest XP is only granted by /api/quest-check
+        // after the grader passes. Lost XP is never "healed" from derived totals either,
+        // because that would silently undo admin deductions.
         const currentXp = Number(userData.xp) || 0;
         const currentSeasonXp = Number(userData.seasonXp) || 0;
-
-        const uncreditedSum =
-          (needsOnboardingXp ? XP_VALUES.ONBOARDING_COMPLETE : 0) +
-          (needsGitHubXp ? XP_VALUES.GITHUB_CONNECT : 0) +
-          (needsFirstProjectXp ? XP_VALUES.FIRST_PROJECT : 0) +
-          pendingProjectSubmits.length * XP_VALUES.SUBMIT_PROJECT +
-          pendingProjectApprovals.length * XP_VALUES.PROJECT_APPROVED +
-          pendingWritingSubmits.length * XP_VALUES.SUBMIT_PROJECT +
-          pendingWritingApprovals.length * XP_VALUES.PROJECT_APPROVED +
-          pendingQuests.reduce(
-            (sum, qId) =>
-              sum +
-              (qId === 'quest_1_baby_steps'
-                ? XP_VALUES.QUEST_1_BABY_STEPS
-                : XP_VALUES.QUEST_2_SHELL_BASICS),
-            0
-          );
-
-        let deficitGap = 0;
-        if (currentXp + uncreditedSum < expectedMilestoneXp) {
-          deficitGap = expectedMilestoneXp - (currentXp + uncreditedSum);
-        }
 
         // If nothing needs reconciling, return immediately
         if (
@@ -1208,9 +1126,7 @@ export default async function handler(req: any, res: any) {
           pendingProjectSubmits.length === 0 &&
           pendingProjectApprovals.length === 0 &&
           pendingWritingSubmits.length === 0 &&
-          pendingWritingApprovals.length === 0 &&
-          pendingQuests.length === 0 &&
-          deficitGap <= 0
+          pendingWritingApprovals.length === 0
         ) {
           return res.status(200).json({
             success: true,
@@ -1327,27 +1243,6 @@ export default async function handler(req: any, res: any) {
           });
         }
 
-        for (const qId of pendingQuests) {
-          const amount =
-            qId === 'quest_1_baby_steps'
-              ? XP_VALUES.QUEST_1_BABY_STEPS
-              : XP_VALUES.QUEST_2_SHELL_BASICS;
-          totalAwarded += amount;
-          newLedgerIds.push(`quest_${qId}_${callerUid}`);
-          const ledgerRef = db.collection('xpLedger').doc(`quest_${qId}_${callerUid}`);
-          batch.set(ledgerRef, {
-            userId: callerUid,
-            amount,
-            reason: `QUEST_COMPLETED:${qId}`,
-            meta: { questId: qId, reconciled: true },
-            createdAt: FieldValue.serverTimestamp(),
-          });
-        }
-
-        if (deficitGap > 0) {
-          totalAwarded += deficitGap;
-        }
-
         if (totalAwarded > 0) {
           userUpdates.xp = FieldValue.increment(totalAwarded);
           userUpdates.seasonXp = FieldValue.increment(totalAwarded);
@@ -1378,12 +1273,7 @@ export default async function handler(req: any, res: any) {
         return res.status(400).json({ error: `Unknown event type: ${type}` });
     }
   } catch (err: any) {
-    console.error('XP Event processing error (falling back to client transaction):', err);
-    return res.status(200).json({
-      success: true,
-      awarded: 0,
-      fallbackToClient: true,
-      serverError: err.message || 'Server fallback',
-    });
+    console.error('[xp-event] Processing error:', err);
+    return res.status(500).json({ error: 'XP event could not be processed. Please retry.' });
   }
 }
