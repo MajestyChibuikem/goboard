@@ -496,6 +496,16 @@ describe('campaigns', () => {
     await assertSucceeds(setDoc(doc(as(ALICE), 'campaignSubmissions', 's3'), entry(ALICE)));
   });
 
+  it('admins can delete draft or archived campaigns, never live ones', async () => {
+    await seedCampaign();
+    await assertFails(deleteDoc(doc(as(ADMIN), 'campaigns', 'break-build')));
+    await seedCampaign({ status: 'archived' });
+    await assertFails(deleteDoc(doc(as(ALICE), 'campaigns', 'break-build')));
+    await assertSucceeds(deleteDoc(doc(as(ADMIN), 'campaigns', 'break-build')));
+    await seedCampaign({ status: 'draft' });
+    await assertSucceeds(deleteDoc(doc(as(ADMIN), 'campaigns', 'break-build')));
+  });
+
   it('rejects entries for campaigns that do not exist', async () => {
     await assertFails(setDoc(doc(as(ALICE), 'campaignSubmissions', 's1'), entry(ALICE, { campaignId: 'missing' })));
   });

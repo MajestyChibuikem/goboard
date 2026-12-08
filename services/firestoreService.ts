@@ -2808,6 +2808,34 @@ export async function setCampaignStatus(campaign: Campaign, status: CampaignStat
   });
 }
 
+/** How many entries a campaign has (admins only). */
+export async function countCampaignEntries(campaignId: string): Promise<number> {
+  const snap = await getCountFromServer(query(campaignSubmissionsCol, where('campaignId', '==', campaignId)));
+  return snap.data().count;
+}
+
+/**
+ * Permanently deletes a draft or archived campaign. With `withEntries`, its entries are
+ * deleted too (otherwise they stay, unlinked, in the admin entry list).
+ */
+export async function deleteCampaign(campaign: Campaign, opts: { withEntries: boolean }): Promise<number> {
+  if (campaign.status !== 'draft' && campaign.status !== 'archived') {
+    throw new Error('Archive the campaign before deleting it.');
+  }
+  let removed = 0;
+  if (opts.withEntries) {
+    const entries = await getDocs(query(campaignSubmissionsCol, where('campaignId', '==', campaign.id)));
+    for (let i = 0; i < entries.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      entries.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+    removed = entries.size;
+  }
+  await deleteDoc(doc(campaignsCol, campaign.id));
+  return removed;
+}
+
 // ─── Campaign submissions ───
 
 function campaignSubmissionFromDoc(docSnap: any): CampaignSubmission {
