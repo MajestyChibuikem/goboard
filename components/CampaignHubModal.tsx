@@ -8,6 +8,7 @@ import {
 import {
   ACTIVE_QUESTS,
   QuestTaskCheckResult,
+  type QuestId,
 } from '../shared/questsConfig';
 import { CampaignHubTab } from './CampaignBanner';
 import { useAuth } from '../contexts/AuthContext';
@@ -169,7 +170,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
     }
   };
 
-  const handleRunChecker = async (questId: 'quest_1_baby_steps' | 'quest_2_shell_basics') => {
+  const handleRunChecker = async (questId: QuestId) => {
     if (!user) {
       onRequireAuth();
       return;
@@ -542,11 +543,11 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                       Active Technical Quest Chain
                     </h3>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Complete quests in order. Each quest is graded live against your <code className="font-mono font-bold">GoQuests</code> GitHub repository.
+                      Main quests are graded live against your <code className="font-mono font-bold">GoQuests</code> repository; side quests check your GitHub activity.
                     </p>
                   </div>
                   <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-                    {(isQuest1Done ? 1 : 0) + (isQuest2Done ? 1 : 0)} / 2 Completed
+                    {ACTIVE_QUESTS.filter((q) => completedQuests.includes(q.id)).length} / {ACTIVE_QUESTS.length} Completed
                   </span>
                 </div>
 
@@ -608,9 +609,20 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
                             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                               +{quest.xpReward} XP
                             </span>
-                            <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
-                              Repo: <strong>{quest.targetRepoName}</strong>
-                            </span>
+                            {quest.kind === 'github' && quest.actionUrl ? (
+                              <a
+                                href={quest.actionUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 underline underline-offset-2"
+                              >
+                                <Github className="w-3 h-3" /> Open {quest.targetRepoName}
+                              </a>
+                            ) : (
+                              <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+                                Repo: <strong>{quest.targetRepoName}</strong>
+                              </span>
+                            )}
                             {isCompleted && (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                                 <CheckCircle2 className="w-3.5 h-3.5" /> Completed

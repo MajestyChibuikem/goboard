@@ -13,8 +13,22 @@ export interface QuestResourceLink {
   tag: string;
 }
 
+export type QuestId =
+  | 'quest_1_baby_steps'
+  | 'quest_2_shell_basics'
+  | 'quest_3_stargazer'
+  | 'quest_4_watcher';
+
+/** The GoBoard repository the star / watch quests point at. */
+export const GOBOARD_REPO_FULL_NAME = 'MajestyChibuikem/goboard';
+export const GOBOARD_REPO_URL = `https://github.com/${GOBOARD_REPO_FULL_NAME}`;
+
 export interface ActiveQuestConfig {
-  id: 'quest_1_baby_steps' | 'quest_2_shell_basics';
+  id: QuestId;
+  /** 'repo' quests are graded from files in GoQuests; 'github' quests from GitHub activity. */
+  kind?: 'repo' | 'github';
+  /** For 'github' quests: where the student goes to do it. */
+  actionUrl?: string;
   numberLabel: string;
   title: string;
   subtitle: string;
@@ -154,4 +168,58 @@ export const ACTIVE_QUESTS: ActiveQuestConfig[] = [
       },
     ],
   },
+  {
+    id: 'quest_3_stargazer',
+    kind: 'github',
+    actionUrl: GOBOARD_REPO_URL,
+    numberLabel: 'Side Quest',
+    title: 'Stargazer',
+    subtitle: 'Star the GoBoard repository on GitHub.',
+    xpReward: 10,
+    prerequisiteQuestId: null,
+    deadlineIso: null,
+    targetRepoName: GOBOARD_REPO_FULL_NAME,
+    fogOfWarTeaser: 'Star the GoBoard repository.',
+    overview:
+      'Stars are how developers bookmark projects and show support. Open the GoBoard repository, press the Star button at the top right, then run the checker.',
+    tasks: [
+      {
+        id: 'starred_goboard',
+        number: 'Task 1',
+        title: 'Star the GoBoard repository',
+        filePath: GOBOARD_REPO_FULL_NAME,
+        instructions: `Signed in to the GitHub account you linked, open ${GOBOARD_REPO_URL} and click "Star".`,
+      },
+    ],
+  },
+  {
+    id: 'quest_4_watcher',
+    kind: 'github',
+    actionUrl: GOBOARD_REPO_URL,
+    numberLabel: 'Side Quest',
+    title: 'Watcher',
+    subtitle: 'Watch the GoBoard repository to follow along with releases.',
+    xpReward: 10,
+    prerequisiteQuestId: null,
+    deadlineIso: null,
+    targetRepoName: GOBOARD_REPO_FULL_NAME,
+    fogOfWarTeaser: 'Watch the GoBoard repository.',
+    overview:
+      'Watching a repository subscribes you to its activity, which is how maintainers keep up with issues and pull requests. Open the GoBoard repository, click Watch and choose "All Activity" (or "Custom" with at least Releases), then run the checker.',
+    tasks: [
+      {
+        id: 'watching_goboard',
+        number: 'Task 1',
+        title: 'Watch the GoBoard repository',
+        filePath: GOBOARD_REPO_FULL_NAME,
+        instructions: `Signed in to the GitHub account you linked, open ${GOBOARD_REPO_URL}, click "Watch" and pick "All Activity".`,
+      },
+    ],
+  },
 ];
+
+export const QUEST_IDS: QuestId[] = ACTIVE_QUESTS.map((q) => q.id);
+
+export function getQuestConfig(id: string): ActiveQuestConfig | undefined {
+  return ACTIVE_QUESTS.find((q) => q.id === id);
+}

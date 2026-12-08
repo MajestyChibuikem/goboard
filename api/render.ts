@@ -13,6 +13,7 @@ import {
   type AuthorRef,
 } from './_lib/pageRenderers.js';
 import { ACTIVE_QUESTS } from '../shared/questsConfig.js';
+import { BADGES, sortBadges } from '../shared/badges.js';
 
 // Server-rendered HTML for public pages (vercel.json rewrites /u/*, /project/*,
 // /writing/*, /browse and /lit-club here). Everyone gets the normal app; the HTML
@@ -143,6 +144,7 @@ async function buildPage(db: any, origin: string, kind: string, id: string): Pro
         rank: u.rank,
         githubUsername: u.githubProfile?.displayUsername || u.githubProfile?.username || null,
         completedQuestTitles: ACTIVE_QUESTS.filter((q) => completed.includes(q.id)).map((q) => q.title),
+        badgeNames: sortBadges(u.badges).map((b) => BADGES[b.id].name),
       },
       projects,
       writings

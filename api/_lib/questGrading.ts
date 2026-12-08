@@ -136,3 +136,10 @@ export function rateLimitMessage(resetEpochSec: number | null, nowMs = Date.now(
   const wait = seconds < 90 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`;
   return `GitHub API rate limit reached. Please try again in about ${wait}.`;
 }
+
+/** True when a GitHub repo list (starred / subscriptions) contains `fullName` (case-insensitive). */
+export function repoListIncludes(list: unknown, fullName: string): boolean {
+  if (!Array.isArray(list)) return false;
+  const target = fullName.toLowerCase();
+  return list.some((r: any) => typeof r?.full_name === 'string' && r.full_name.toLowerCase() === target);
+}

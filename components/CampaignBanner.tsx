@@ -1,3 +1,4 @@
+import { ACTIVE_QUESTS } from '../shared/questsConfig';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CampaignConfig, Project } from '../types';
@@ -50,7 +51,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
   const completedQuests = profile?.completedQuests || [];
   const isQuest1Done = completedQuests.includes('quest_1_baby_steps');
   const isQuest2Done = completedQuests.includes('quest_2_shell_basics');
-  const activeQuestsDoneCount = (isQuest1Done ? 1 : 0) + (isQuest2Done ? 1 : 0);
+  const activeQuestsDoneCount = ACTIVE_QUESTS.filter((q) => completedQuests.includes(q.id)).length;
 
   const userXp = profile?.xp || 0;
   const hasRequiredXp = userXp >= 100;
@@ -81,7 +82,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
               </span>
               <span className="text-xs sm:text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                 {activeView === 'quests'
-                  ? `Quests (${activeQuestsDoneCount}/2 completed)`
+                  ? `Quests (${activeQuestsDoneCount}/${ACTIVE_QUESTS.length} completed)`
                   : isCampaignUnlocked
                   ? 'The GoUni Prayer Book Campaign'
                   : 'Campaign (Unlocks at 100 XP)'}
@@ -136,7 +137,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                   <Terminal className="w-3.5 h-3.5" />
                   <span>Quests</span>
                   <span className="text-[11px] text-neutral-400 dark:text-neutral-500 font-mono tabular-nums">
-                    {activeQuestsDoneCount}/2
+                    {activeQuestsDoneCount}/{ACTIVE_QUESTS.length}
                   </span>
                 </button>
 

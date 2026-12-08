@@ -378,3 +378,29 @@ describe('handles', () => {
     await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), { handleLocked: false }));
   });
 });
+
+describe('academic level and badges', () => {
+  it('accepts canonical levels and rejects free text', async () => {
+    await assertSucceeds(updateDoc(doc(as(ALICE), 'users', ALICE), { academicLevel: '300 Level' }));
+    await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), { academicLevel: '300L' }));
+    await assertFails(updateDoc(doc(as(ALICE), 'users', ALICE), { academicLevel: 'Year 3' }));
+  });
+
+  it('a legacy level does not block other edits', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'users', ALICE), { academicLevel: '100L' });
+    });
+    await assertSucceeds(updateDoc(doc(as(ALICE), 'users', ALICE), { bio: 'Hello' }));
+  });
+
+  it('owners cannot award themselves badges', async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), 'users', ALICE), { badges: [{ id: 'pioneer', awardedAt: '2026-12-08' }] })
+    );
+  });
+
+  it('pioneers are public and server-written', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'pioneers', '100_level')));
+    await assertFails(setDoc(doc(as(ALICE), 'pioneers', '100_level'), { uid: ALICE }));
+  });
+});

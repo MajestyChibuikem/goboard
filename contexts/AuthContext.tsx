@@ -1,3 +1,4 @@
+import type { AwardedBadge } from '../shared/badges';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   User,
@@ -63,6 +64,8 @@ export interface UserProfile {
   // Public profile handle (/u/<handle>); handleLocked = chosen by the user, permanent
   handle?: string | null;
   handleLocked?: boolean;
+  // Achievement badges (server-awarded)
+  badges?: AwardedBadge[];
   // Onboarding & Quests
   onboardingCompletedAt?: string | null;
   interests?: string[];
@@ -193,6 +196,7 @@ async function ensureUserProfile(user: User): Promise<UserProfile> {
       githubUsernameLower: data.githubUsernameLower || null,
       handle: data.handle || null,
       handleLocked: data.handleLocked === true,
+      badges: Array.isArray(data.badges) ? data.badges : [],
       // Onboarding & Quests
       onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(user.uid, data, null),
       interests: Array.isArray(data.interests) ? data.interests : [],
@@ -380,6 +384,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ? data.githubUsernameLower
                 : base.githubUsernameLower ?? null,
             handle: data.handle ?? base.handle ?? null,
+            badges: Array.isArray(data.badges) ? data.badges : base.badges ?? [],
             handleLocked: data.handleLocked === true || (!('handleLocked' in data) && !!base.handleLocked),
             onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(
               currentUser.uid,
@@ -628,6 +633,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     ? data.githubUsernameLower
                     : base.githubUsernameLower ?? null,
                 handle: data.handle ?? base.handle ?? null,
+                badges: Array.isArray(data.badges) ? data.badges : base.badges ?? [],
                 handleLocked: data.handleLocked === true || (!('handleLocked' in data) && !!base.handleLocked),
                 onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(
                   user.uid,

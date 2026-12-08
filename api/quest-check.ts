@@ -1,3 +1,6 @@
+import { getQuestConfig, GOBOARD_REPO_FULL_NAME, GOBOARD_REPO_URL, type QuestId } from '../shared/questsConfig.js';
+import { XP_VALUES as XP_VALUES_STATIC } from './_lib/xpRules.js';
+import { syncBadgesSafe } from './_lib/badges.js';
 import {
   normalizeFileContent,
   checkTwoLineScript,
@@ -6,6 +9,7 @@ import {
   isGouniLabCommand,
   checkBabyStepsReadme,
   rateLimitMessage,
+  repoListIncludes,
 } from './_lib/questGrading.js';
 
 interface TaskCheckResult {
@@ -290,6 +294,59 @@ function parseGitHubOwnerRepo(urlStr: string): { owner: string; repo: string } |
   }
 }
 
+// ── Side quests graded from GitHub activity (stars / watches) ──
+
+const MAX_LIST_PAGES = 10; // 1,000 repos
+
+/**
+ * Walks a user's public repo list (starred or subscriptions) looking for the GoBoard
+ * repo. Starred lists are sorted newest-first, so a fresh star is on page 1.
+ */
+async function userListHasRepo(username: string, list: 'starred' | 'subscriptions', fullName: string): Promise<boolean> {
+  for (let page = 1; page <= MAX_LIST_PAGES; page++) {
+    const sort = list === 'starred' ? '&sort=created&direction=desc' : '';
+    const res = await fetchGitHubJson(`/users/${enc(username)}/${list}?per_page=100&page=${page}${sort}`);
+    assertNotRateLimited(res);
+    if (res.status !== 200 || !Array.isArray(res.data)) return false;
+    if (repoListIncludes(res.data, fullName)) return true;
+    if (res.data.length < 100) return false;
+  }
+  return false;
+}
+
+async function gradeGitHubSideQuest(
+  questId: 'quest_3_stargazer' | 'quest_4_watcher',
+  username: string
+): Promise<{ repoUrl?: string; results: TaskCheckResult[] }> {
+  const isStar = questId === 'quest_3_stargazer';
+  const passed = await userListHasRepo(username, isStar ? 'starred' : 'subscriptions', GOBOARD_REPO_FULL_NAME);
+  return {
+    repoUrl: GOBOARD_REPO_URL,
+    results: [
+      {
+        taskId: isStar ? 'starred_goboard' : 'watching_goboard',
+        title: isStar ? 'Star the GoBoard repository' : 'Watch the GoBoard repository',
+        filePath: GOBOARD_REPO_FULL_NAME,
+        passed,
+        reason: passed
+          ? isStar
+            ? `@${username} has starred ${GOBOARD_REPO_FULL_NAME}.`
+            : `@${username} is watching ${GOBOARD_REPO_FULL_NAME}.`
+          : isStar
+          ? `No star from @${username} on ${GOBOARD_REPO_FULL_NAME} yet. Star it, then run the checker again (GitHub can take a minute to update).`
+          : `@${username} isn't watching ${GOBOARD_REPO_FULL_NAME} yet. Click Watch → All Activity, then run the checker again.`,
+      },
+    ],
+  };
+}
+
+const QUEST_XP: Record<QuestId, number> = {
+  quest_1_baby_steps: XP_VALUES_STATIC.QUEST_1_BABY_STEPS,
+  quest_2_shell_basics: XP_VALUES_STATIC.QUEST_2_SHELL_BASICS,
+  quest_3_stargazer: XP_VALUES_STATIC.QUEST_3_STARGAZER,
+  quest_4_watcher: XP_VALUES_STATIC.QUEST_4_WATCHER,
+};
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
@@ -526,10 +583,11 @@ export default async function handler(req: any, res: any) {
     }
 
     // ── Action 1: Check Active Technical Quest ──
-    const questId = String(body.questId || '');
-    if (questId !== 'quest_1_baby_steps' && questId !== 'quest_2_shell_basics') {
-      return res.status(400).json({ error: `Unknown questId: ${questId}` });
+    const questConfig = getQuestConfig(String(body.questId || ''));
+    if (!questConfig) {
+      return res.status(400).json({ error: `Unknown questId: ${String(body.questId || '')}` });
     }
+    const questId: QuestId = questConfig.id;
 
     // Quests are graded against the GitHub account linked through OAuth (Firebase Auth),
     // never a username the student typed or sent in the request.
@@ -561,27 +619,25 @@ export default async function handler(req: any, res: any) {
       ? userData.completedQuests
       : [];
 
-    if (
-      questId === 'quest_2_shell_basics' &&
-      !completedQuests.includes('quest_1_baby_steps')
-    ) {
+    const prerequisite = questConfig.prerequisiteQuestId;
+    if (prerequisite && !completedQuests.includes(prerequisite)) {
+      const prereqTitle = getQuestConfig(prerequisite)?.title || prerequisite;
       return res.status(403).json({
         success: false,
-        error: 'Locked: Complete "Quest 01: Baby Steps" first to unlock 0x00. Shell Basics.',
+        error: `Locked: Complete "${prereqTitle}" first to unlock ${questConfig.title}.`,
       });
     }
 
     const grade =
       questId === 'quest_1_baby_steps'
         ? await gradeQuest1BabySteps(githubUsername)
-        : await gradeQuest2ShellBasics(githubUsername);
+        : questId === 'quest_2_shell_basics'
+        ? await gradeQuest2ShellBasics(githubUsername)
+        : await gradeGitHubSideQuest(questId, githubUsername);
 
     const allPassed = grade.results.every((r) => r.passed);
     const alreadyCompleted = completedQuests.includes(questId);
-    const rewardAmount =
-      questId === 'quest_1_baby_steps'
-        ? XP_VALUES.QUEST_1_BABY_STEPS
-        : XP_VALUES.QUEST_2_SHELL_BASICS;
+    const rewardAmount = QUEST_XP[questId];
 
     let xpAwarded = 0;
     let newTotalXp = Number(userData.xp) || 0;
@@ -620,6 +676,7 @@ export default async function handler(req: any, res: any) {
       newTotalXp = grantResult.newTotalXp;
       newTotalSeasonXp = grantResult.newTotalSeasonXp;
     }
+    const newBadges = allPassed ? await syncBadgesSafe(adminDb, uid) : [];
 
     return res.status(200).json({
       success: true,
@@ -632,6 +689,7 @@ export default async function handler(req: any, res: any) {
       rewardAmount,
       repoUrl: grade.repoUrl,
       results: grade.results,
+      newBadges,
     });
   } catch (err: any) {
     if (err instanceof GitHubRateLimitError) {

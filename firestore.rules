@@ -545,6 +545,12 @@ service cloud.firestore {
       return !(key in d) || d[key] == null || (d[key] is string && d[key].size() <= maxLen);
     }
 
+    // Leaderboards group students by level, so only these values may be stored.
+    function validAcademicLevel(d) {
+      return !('academicLevel' in d) || d.academicLevel == null || d.academicLevel in
+        ['', '100 Level', '200 Level', '300 Level', '400 Level', '500 Level'];
+    }
+
     function validUserProfileFields(d) {
       return optString(d, 'displayName', 60) &&
         optString(d, 'photoURL', 2000) &&
@@ -553,11 +559,16 @@ service cloud.firestore {
         optString(d, 'bannerCustomGradient', 400) &&
         optString(d, 'bio', 600) &&
         optString(d, 'department', 80) &&
-        optString(d, 'academicLevel', 30) &&
         optString(d, 'accentColor', 30) &&
         optString(d, 'githubUsernameLower', 60) &&
         (!('interests' in d) || (d.interests is list && d.interests.size() <= 5)) &&
         (!('githubProfile' in d) || d.githubProfile == null || d.githubProfile is map);
+    }
+
+    // First student per academic level to reach the Pioneer XP threshold (server-written).
+    match /pioneers/{levelKey} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // Public profile handles -> { uid }. Anyone can look one up; only the server
@@ -592,12 +603,15 @@ service cloud.firestore {
         request.resource.data.get('lastCommentXpDate', '') == '' &&
         request.resource.data.get('githubProfile', null) == null &&
         request.resource.data.joinedAt == request.time &&
-        validUserProfileFields(request.resource.data);
+        validUserProfileFields(request.resource.data) &&
+        validAcademicLevel(request.resource.data);
 
       allow update: if isAdmin() || (
         isOwner(userId) &&
         affectedKeys().hasOnly(ownerEditableUserKeys()) &&
         validUserProfileFields(request.resource.data) &&
+        // Only checked when changed, so a legacy value ("100L") never locks a profile.
+        (!affectedKeys().hasAny(['academicLevel']) || validAcademicLevel(request.resource.data)) &&
         // Student ID: can only keep status unchanged or move it to 'pending' (on ID upload)
         (
           request.resource.data.get('verificationStatus', 'none') == resource.data.get('verificationStatus', 'none') ||
