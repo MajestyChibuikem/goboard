@@ -206,6 +206,21 @@ const PublicProfilePage: React.FC = () => {
     };
   }, [profile, projects.length, profileUrl]);
 
+  // QR code for the printed / PDF portfolio, so a paper copy links back to the live page.
+  // The library is loaded only here, after the page has rendered.
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!profile) return;
+    let cancelled = false;
+    import('qrcode')
+      .then((QR) => QR.toDataURL(profileUrl, { margin: 1, width: 192, errorCorrectionLevel: 'M' }))
+      .then((url) => !cancelled && setQrDataUrl(url))
+      .catch(() => !cancelled && setQrDataUrl(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [profile, profileUrl]);
+
   const isOwn = !!user && !!profile && user.uid === profile.uid;
   const canChooseHandle = isOwn && !profile?.handleLocked;
 
@@ -360,7 +375,16 @@ const PublicProfilePage: React.FC = () => {
 
           <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900 dark:text-white">{profile.displayName}</h1>
           {profile.handle && <p className="text-sm text-neutral-500 dark:text-neutral-400">@{profile.handle}</p>}
-          <p className="print-only text-xs text-neutral-500 mt-1">{profileUrl}</p>
+          <div className="print-only mt-1">
+            <div className="flex items-center gap-3">
+              {qrDataUrl && <img src={qrDataUrl} alt="QR code linking to this profile" className="w-20 h-20" />}
+              <p className="text-xs text-neutral-500">
+                {qrDataUrl ? 'Scan for the live profile:' : 'Live profile:'}
+                <br />
+                {profileUrl}
+              </p>
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-xs text-neutral-500 dark:text-neutral-400">
             {(profile.department || profile.academicLevel) && (

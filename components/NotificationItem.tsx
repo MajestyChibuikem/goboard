@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, X, MessageCircle, AtSign, ArrowDownRight, Trophy, ShieldCheck, Coins, Info, GitPullRequest } from 'lucide-react';
+import { Check, X, MessageCircle, AtSign, ArrowDownRight, Trophy, ShieldCheck, Coins, Info, GitPullRequest, Handshake } from 'lucide-react';
 import { Notification } from '../types';
 
 interface NotificationItemProps {
@@ -34,6 +34,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         return <Coins className="w-4 h-4 text-amber-600" />;
       case 'pull_request':
         return <GitPullRequest className="w-4 h-4 text-emerald-600" />;
+      case 'collab_request':
+        return <Handshake className="w-4 h-4 text-blue-600" />;
       default:
         return <MessageCircle className="w-4 h-4 text-neutral-600" />;
     }
@@ -63,6 +65,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         return 'Payday Reward Sent';
       case 'pull_request':
         return 'Pull Request Submitted';
+      case 'collab_request':
+        return 'Collaboration Request';
       default:
         return 'Notification';
     }

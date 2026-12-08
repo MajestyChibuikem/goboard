@@ -1,5 +1,6 @@
 import { normalizeAcademicLevel } from '../shared/profileOptions.js';
 import { syncBadgesSafe } from './_lib/badges.js';
+import { postToDiscord } from './_lib/discord.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -208,6 +209,19 @@ export default async function handler(req: any, res: any) {
         const newBadges = await syncBadgesSafe(db, authorUid);
         const authorSnap = await db.collection('users').doc(authorUid).get();
         const freshAuthorData = authorSnap.data() || {};
+
+        // Announce first approvals only (the XP grant is idempotent, so awarded > 0 once).
+        if (awarded > 0) {
+          await postToDiscord({
+            kind: 'project_approved',
+            title: String(project.title || 'Untitled project'),
+            slug: project.slug || null,
+            projectId,
+            author: String(freshAuthorData.displayName || project.displayName || project.studentName || 'A student'),
+            authorHandle: freshAuthorData.handle || null,
+            description: typeof project.description === 'string' ? project.description : undefined,
+          });
+        }
         const newTotalXp = Number(freshAuthorData.xp) || 0;
         const newTotalSeasonXp = Number(freshAuthorData.seasonXp) || 0;
 

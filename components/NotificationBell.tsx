@@ -11,6 +11,8 @@ interface NotificationBellProps {
   onWritingClick?: (writingId: string) => void;
   onProfileClick?: () => void;
   onCampaignClick?: (paperId?: string) => void;
+  /** Open someone's public profile (/u/:handleOrUid). */
+  onUserClick?: (handleOrUid: string) => void;
 }
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({
@@ -18,6 +20,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   onWritingClick,
   onProfileClick,
   onCampaignClick,
+  onUserClick,
 }) => {
   const { user } = useAuth();
   const [showDropdown, setShowDropdown] = useState(false);
@@ -120,6 +123,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                         setShowDropdown(false);
                       } else if (notification.link?.type === 'profile') {
                         onProfileClick?.();
+                        setShowDropdown(false);
+                      } else if (notification.link?.type === 'user' && notification.link.id) {
+                        onUserClick?.(notification.link.id);
                         setShowDropdown(false);
                       } else if (notification.link?.type === 'campaign') {
                         onCampaignClick?.(notification.link.id);

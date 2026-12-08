@@ -534,3 +534,30 @@ describe('visit analytics', () => {
     await assertFails(setDoc(doc(as(ALICE), 'analyticsSessions', '2026-12-08_abc'), { count: 0 }));
   });
 });
+
+describe('collaboration requests', () => {
+  const req = (from: string) => ({
+    type: 'collab_request',
+    userId: BOB,
+    triggerUid: from,
+    triggerDisplayName: 'Student',
+    projectId: 'p1',
+    projectTitle: 'Bob project',
+    message: 'wants to collaborate',
+    previewText: '',
+    viewedAt: null,
+    link: { type: 'user', id: from },
+    createdAt: '2026-12-08T00:00:00.000Z',
+    expiresAt: '2026-12-15T00:00:00.000Z',
+  });
+
+  it('one request per student per project', async () => {
+    const ref = doc(as(ALICE), 'users', BOB, 'notifications', `collab_p1_${ALICE}`);
+    await assertSucceeds(setDoc(ref, req(ALICE)));
+    await assertFails(setDoc(ref, { ...req(ALICE), message: 'again' }));
+  });
+
+  it("can't be sent in someone else's name", async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'users', BOB, 'notifications', 'collab_p1_carol'), req('carol')));
+  });
+});

@@ -498,6 +498,7 @@ const App: React.FC = () => {
                  onCampaignClick={() => {
                    openCampaignHub('submissions');
                  }}
+                 onUserClick={(handleOrUid) => navigate(`/u/${encodeURIComponent(handleOrUid)}`)}
                />
              )}
 
