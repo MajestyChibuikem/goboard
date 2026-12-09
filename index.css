@@ -85,6 +85,18 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   animation: slideUp 0.35s ease-out forwards;
 }
 
+/* Page-loading bar (components/NavigationProgress.tsx) */
+@keyframes gb-nav-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+.animate-gb-nav-progress {
+  animation: gb-nav-progress 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-gb-nav-progress { animation-duration: 3s; }
+}
+
 /* Hide scrollbar utility */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

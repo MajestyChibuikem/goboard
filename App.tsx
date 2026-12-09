@@ -8,6 +8,8 @@ import { AuthModal } from './components/AuthModal';
 import { NotificationBell } from './components/NotificationBell';
 import { CampaignHubTab } from './components/CampaignBanner';
 import { CampaignHubModal } from './components/CampaignHubModal';
+import { BadgeEarnedPopup } from './components/BadgeEarnedPopup';
+import { preloadPages } from './pageLoaders';
 import { pickActiveCampaign, type Campaign } from './shared/campaigns';
 import { useNow } from './components/CampaignCountdown';
 import { Button } from './components/Button';
@@ -15,7 +17,6 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { OfflineBanner } from './components/OfflineBanner';
 import { useAuth } from './contexts/AuthContext';
 import { useToast } from './components/Toast';
-import { BADGES, type BadgeId } from './shared/badges';
 import {
   subscribeToProjects,
   createProject,
@@ -50,23 +51,20 @@ const App: React.FC = () => {
   const { user, profile, loading: authLoading, signOut, refreshProfile } = useAuth();
   const { toast } = useToast();
 
-  // Toast when the server awards a new badge (badges arrive via the profile listener).
-  const seenBadgesRef = React.useRef<{ uid: string; ids: Set<string> } | null>(null);
-  useEffect(() => {
-    if (!profile) return;
-    const ids = new Set((profile.badges || []).map((b) => b.id));
-    const seen = seenBadgesRef.current;
-    if (seen && seen.uid === profile.uid) {
-      for (const id of ids) {
-        if (!seen.ids.has(id) && BADGES[id as BadgeId]) {
-          toast(`🏅 New badge: ${BADGES[id as BadgeId].name}! ${BADGES[id as BadgeId].description}`, 'success');
-        }
-      }
-    }
-    seenBadgesRef.current = { uid: profile.uid, ids };
-  }, [profile?.uid, profile?.badges, toast]);
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Fetch the pages people open from the feed while the browser is idle, so the
+  // first click on a project, writing or profile opens straight away.
+  useEffect(() => {
+    const run = () => preloadPages('project', 'writing', 'publicProfile', 'home');
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) {
+      w.requestIdleCallback(run, { timeout: 4000 });
+    } else {
+      window.setTimeout(run, 2000);
+    }
+  }, []);
   const [projects, setProjects] = useState<Project[]>([]);
   const [firestoreReady, setFirestoreReady] = useState(false);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
@@ -806,6 +804,12 @@ const App: React.FC = () => {
           />
         )}
       </AnimatePresence>
+
+      <BadgeEarnedPopup
+        uid={user?.uid}
+        badges={profile?.badges}
+        onViewProfile={() => navigate(profile?.handle ? `/u/${profile.handle}` : '/profile')}
+      />
     </div>
   );
 };

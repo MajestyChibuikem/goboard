@@ -35,16 +35,26 @@ const ProjectPage: React.FC = () => {
       return;
     }
 
-    // Not in local list — fetch from Firestore (handles refresh)
+    // Not in the local list yet (fresh load or refresh): fetch it. Clear the previous
+    // project first, and ignore a late answer for an id we've already left, so a slow
+    // request can never show the wrong project.
+    let cancelled = false;
+    setProject((current) => (current && (current.slug === id || current.id === id) ? current : null));
+    setLoading(true);
     getProjectBySlugOrId(id)
       .then(p => {
+        if (cancelled) return;
         setProject(p);
         setLoading(false);
       })
       .catch(err => {
+        if (cancelled) return;
         console.error('Failed to fetch project:', err);
         setLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, [id, projects]);
 
   const handleUpdateProject = useCallback((updated: Project) => {
