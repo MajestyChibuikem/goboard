@@ -1064,7 +1064,7 @@ export const DocsPage: React.FC = () => {
                     <strong>Configure Open-Source Collaboration:</strong> Toggle <strong>Open to Contributions</strong> if you want classmates to help build your project, then select the areas where you need support ({CONTRIBUTION_AREAS.join(', ')}) and add an optional note for contributors.
                   </li>
                   <li>
-                    <strong>Submit &amp; Earn XP:</strong> Submitting your very first project earns <strong>+{CLIENT_XP_VALUES.SUBMIT_PROJECT + CLIENT_XP_VALUES.FIRST_PROJECT} XP</strong> (+{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP submission + +{CLIENT_XP_VALUES.FIRST_PROJECT} XP first-project bonus). Every subsequent project submission earns <strong>+{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP</strong>.
+                    <strong>Earn XP on approval:</strong> Project XP is paid when an admin approves your project. Your first approved project earns <strong>+{CLIENT_XP_VALUES.SUBMIT_PROJECT + CLIENT_XP_VALUES.FIRST_PROJECT + CLIENT_XP_VALUES.PROJECT_APPROVED} XP</strong> (+{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP submission, +{CLIENT_XP_VALUES.FIRST_PROJECT} XP first-project bonus and +{CLIENT_XP_VALUES.PROJECT_APPROVED} XP approval). Every later approved project earns <strong>+{CLIENT_XP_VALUES.SUBMIT_PROJECT + CLIENT_XP_VALUES.PROJECT_APPROVED} XP</strong>. Rejected projects earn nothing until they're fixed and approved.
                   </li>
                   <li>
                     <strong>Admin Review &amp; Build Journey:</strong> Your project enters the admin review queue (typically reviewed within 12 to 24 hours). Approval awards another <strong>+{CLIENT_XP_VALUES.PROJECT_APPROVED} XP</strong>. Once live, open your project page anytime to edit details, sync GitHub metadata, advance your project stage (<em>Idea → Building → Beta → Launched</em>), or post Build Journey milestones.
@@ -1157,13 +1157,13 @@ export const DocsPage: React.FC = () => {
                       <td className="py-2.5 px-4 font-semibold">First Project Bonus</td>
                       <td className="py-2.5 px-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">+{CLIENT_XP_VALUES.FIRST_PROJECT} XP</td>
                       <td className="py-2.5 px-4">One-time</td>
-                      <td className="py-2.5 px-4">Added to +{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP submission (+{CLIENT_XP_VALUES.FIRST_PROJECT + CLIENT_XP_VALUES.SUBMIT_PROJECT} XP total)</td>
+                      <td className="py-2.5 px-4">Paid when your first project is approved</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-4 font-semibold">Submit a Project or Lit Club Piece</td>
                       <td className="py-2.5 px-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">+{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP</td>
-                      <td className="py-2.5 px-4">Per submission</td>
-                      <td className="py-2.5 px-4">Valid repository or writing submission</td>
+                      <td className="py-2.5 px-4">Per approved submission</td>
+                      <td className="py-2.5 px-4">Paid when an admin approves it</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-4 font-semibold">Project or Writing Approved by Admin</td>
@@ -1262,7 +1262,7 @@ export const DocsPage: React.FC = () => {
                     Complete <strong>Genesis Quest 01: Baby Steps</strong> (+{CLIENT_XP_VALUES.QUEST_1_BABY_STEPS} XP) and <strong>Genesis Quest 02: 0x00. Shell Basics</strong> (+{CLIENT_XP_VALUES.QUEST_2_SHELL_BASICS} XP) = <strong>115 XP total</strong> (unlocks Rising Dev rank and the Season 1 Campaign vault).
                   </li>
                   <li>
-                    Publish your first GitHub project (+{CLIENT_XP_VALUES.SUBMIT_PROJECT + CLIENT_XP_VALUES.FIRST_PROJECT} XP on submission, +{CLIENT_XP_VALUES.PROJECT_APPROVED} XP on approval) = <strong>+200 XP</strong>.
+                    Get your first GitHub project approved (+{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP submission, +{CLIENT_XP_VALUES.FIRST_PROJECT} XP first-project bonus, +{CLIENT_XP_VALUES.PROJECT_APPROVED} XP approval) = <strong>+200 XP</strong>.
                   </li>
                   <li>
                     Push commits to public repositories on active coding days (+{CLIENT_XP_VALUES.GITHUB_ACTIVE_DAY} XP/day) and maintain a 3-day login streak (+{CLIENT_XP_VALUES.LOGIN_STREAK} XP).
@@ -1853,7 +1853,7 @@ git push -u origin feat/responsive-table`}
               </h3>
               <ul className="list-disc list-inside space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                 <li>
-                  <strong>Submitting a piece:</strong> Click <strong>Submit Writing</strong> on the Lit Club page, choose your genre, and paste your work. Submitting awards <strong>+{CLIENT_XP_VALUES.SUBMIT_PROJECT} XP</strong>.
+                  <strong>Submitting a piece:</strong> Click <strong>Submit Writing</strong> on the Lit Club page, choose your genre, and paste your work. Once an admin approves it, you earn <strong>+{CLIENT_XP_VALUES.SUBMIT_PROJECT + CLIENT_XP_VALUES.PROJECT_APPROVED} XP</strong>.
                 </li>
                 <li>
                   <strong>Editorial review:</strong> Submissions enter the Literature Queue in the Admin Dashboard to check for originality and formatting. Approval awards an additional <strong>+{CLIENT_XP_VALUES.PROJECT_APPROVED} XP</strong>.
@@ -1930,11 +1930,11 @@ git push -u origin feat/responsive-table`}
                   ],
                   [
                     '4. Project Queue (projects)',
-                    'Review pending student software submissions. Verify that the GitHub repository opens and contains real source code before clicking Approve (+50 XP) or Reject.',
+                    'Review pending student software submissions. Verify that the GitHub repository opens and contains real source code before clicking Approve (pays the student +100 XP, or +200 XP for their first project) or Reject.',
                   ],
                   [
                     '5. Literature Queue (literature)',
-                    'Review pending short stories, poems, and essays submitted to the Lit Club. Approve original student writing (+50 XP) or return with feedback.',
+                    'Review pending short stories, poems, and essays submitted to the Lit Club. Approve original student writing (pays +100 XP) or return with feedback.',
                   ],
                   [
                     '6. XP History & Audit (xp-history)',

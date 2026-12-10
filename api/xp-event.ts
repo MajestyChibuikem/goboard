@@ -86,72 +86,16 @@ export default async function handler(req: any, res: any) {
           return res.status(403).json({ error: 'Only the project author can report project submission.' });
         }
 
-        // Check first project bonus
-        const allUserProjects = await db.collection('projects').where('authorUid', '==', callerUid).get();
-        const isFirstProject = allUserProjects.size === 1;
-
-        let totalAwarded = 0;
-        await db.runTransaction(async (tx) => {
-          const submitRead = await readXpGrantState(
-            tx,
-            db,
-            `submit_${projectId}`,
-            callerUid,
-            XP_VALUES.SUBMIT_PROJECT,
-            today
-          );
-
-          let firstRead: any = null;
-          if (isFirstProject) {
-            firstRead = await readXpGrantState(
-              tx,
-              db,
-              `first_${callerUid}`,
-              callerUid,
-              XP_VALUES.FIRST_PROJECT,
-              today,
-              true // First project submission milestone bonus bypasses daily cap
-            );
-          }
-
-          const acc = new XpTransactionAccumulator();
-          const awardedSubmit = acc.addGrant(
-            db,
-            `submit_${projectId}`,
-            callerUid,
-            submitRead,
-            'SUBMIT_PROJECT',
-            today,
-            { projectId }
-          );
-
-          let awardedFirst = 0;
-          if (firstRead) {
-            awardedFirst = acc.addGrant(
-              db,
-              `first_${callerUid}`,
-              callerUid,
-              firstRead,
-              'FIRST_PROJECT',
-              today,
-              { projectId }
-            );
-          }
-
-          acc.apply(tx, db);
-          totalAwarded = awardedSubmit + awardedFirst;
-        });
-
+        // Submission XP (and the first-project bonus) is paid when an admin approves
+        // the project, so rejected or deleted junk submissions earn nothing.
         const authorSnap = await db.collection('users').doc(callerUid).get();
         const freshAuthorData = authorSnap.data() || {};
-        const newTotalXp = Number(freshAuthorData.xp) || 0;
-        const newTotalSeasonXp = Number(freshAuthorData.seasonXp) || 0;
-
         return res.status(200).json({
           success: true,
-          awarded: totalAwarded,
-          newTotalXp,
-          newTotalSeasonXp,
+          awarded: 0,
+          reason: 'PAID_ON_APPROVAL',
+          newTotalXp: Number(freshAuthorData.xp) || 0,
+          newTotalSeasonXp: Number(freshAuthorData.seasonXp) || 0,
         });
       }
 
@@ -181,28 +125,34 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ error: 'Project has no authorUid.' });
         }
 
+        if (project.approvalStatus !== 'approved') {
+          return res.status(409).json({ error: 'Project is not approved.' });
+        }
+
+        // Approval pays the submission XP, the one-time first-project bonus and the
+        // approval XP. Each has its own ledger entry, so projects that were already
+        // paid their submission XP under the old rule are never paid twice.
         let awarded = 0;
         await db.runTransaction(async (tx) => {
-          const readState = await readXpGrantState(
-            tx,
-            db,
-            `approve_${projectId}`,
-            authorUid,
-            XP_VALUES.PROJECT_APPROVED,
-            today,
-            true // Bypass daily cap for official admin approvals
-          );
+          const grants: Array<{ ledgerId: string; amount: number; reason: string }> = [
+            { ledgerId: `submit_${projectId}`, amount: XP_VALUES.SUBMIT_PROJECT, reason: 'SUBMIT_PROJECT' },
+            { ledgerId: `first_${authorUid}`, amount: XP_VALUES.FIRST_PROJECT, reason: 'FIRST_PROJECT' },
+            { ledgerId: `approve_${projectId}`, amount: XP_VALUES.PROJECT_APPROVED, reason: 'PROJECT_APPROVED' },
+          ];
+          // All reads first (Firestore transactions require reads before writes).
+          const reads = [];
+          for (const g of grants) {
+            // Admin approvals bypass the daily cap.
+            reads.push(await readXpGrantState(tx, db, g.ledgerId, authorUid, g.amount, today, true));
+          }
 
           const acc = new XpTransactionAccumulator();
-          awarded = acc.addGrant(
-            db,
-            `approve_${projectId}`,
-            authorUid,
-            readState,
-            'PROJECT_APPROVED',
-            today,
-            { projectId, approvedBy: callerUid }
-          );
+          grants.forEach((g, i) => {
+            awarded += acc.addGrant(db, g.ledgerId, authorUid, reads[i], g.reason, today, {
+              projectId,
+              approvedBy: callerUid,
+            });
+          });
           acc.apply(tx, db);
         });
 
@@ -514,31 +464,8 @@ export default async function handler(req: any, res: any) {
           return res.status(403).json({ error: 'Only the writing author can report submission.' });
         }
 
-        let totalAwarded = 0;
-        await db.runTransaction(async (tx) => {
-          const submitRead = await readXpGrantState(
-            tx,
-            db,
-            `wsubmit_${writingId}`,
-            callerUid,
-            XP_VALUES.SUBMIT_PROJECT,
-            today
-          );
-
-          const acc = new XpTransactionAccumulator();
-          totalAwarded = acc.addGrant(
-            db,
-            `wsubmit_${writingId}`,
-            callerUid,
-            submitRead,
-            'SUBMIT_PROJECT',
-            today,
-            { writingId }
-          );
-          acc.apply(tx, db);
-        });
-
-        return res.status(200).json({ success: true, awarded: totalAwarded });
+        // Submission XP is paid when an admin approves the writing.
+        return res.status(200).json({ success: true, awarded: 0, reason: 'PAID_ON_APPROVAL' });
       }
 
       // ─────────────────────────────────────────────────────────────
@@ -566,9 +493,26 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ error: 'Writing has no authorUid.' });
         }
 
+        if (writing.approvalStatus !== 'approved') {
+          return res.status(409).json({ error: 'Writing is not approved.' });
+        }
+
+        // Approval pays the submission XP and the approval XP. Writings paid their
+        // submission XP under the old rule (wsubmit_ or the reconcile's
+        // submit_writing_ entry) are not paid again.
         let awarded = 0;
         await db.runTransaction(async (tx) => {
-          const readState = await readXpGrantState(
+          const legacySubmit = await tx.get(db.collection('xpLedger').doc(`submit_writing_${writingId}`));
+          const submitRead = await readXpGrantState(
+            tx,
+            db,
+            `wsubmit_${writingId}`,
+            authorUid,
+            XP_VALUES.SUBMIT_PROJECT,
+            today,
+            true
+          );
+          const approveRead = await readXpGrantState(
             tx,
             db,
             `wapprove_${writingId}`,
@@ -579,15 +523,16 @@ export default async function handler(req: any, res: any) {
           );
 
           const acc = new XpTransactionAccumulator();
-          awarded = acc.addGrant(
-            db,
-            `wapprove_${writingId}`,
-            authorUid,
-            readState,
-            'PROJECT_APPROVED',
-            today,
-            { writingId, approvedBy: callerUid }
-          );
+          if (!legacySubmit.exists) {
+            awarded += acc.addGrant(db, `wsubmit_${writingId}`, authorUid, submitRead, 'SUBMIT_PROJECT', today, {
+              writingId,
+              approvedBy: callerUid,
+            });
+          }
+          awarded += acc.addGrant(db, `wapprove_${writingId}`, authorUid, approveRead, 'PROJECT_APPROVED', today, {
+            writingId,
+            approvedBy: callerUid,
+          });
           acc.apply(tx, db);
         });
 
@@ -1050,14 +995,16 @@ export default async function handler(req: any, res: any) {
         const pendingProjectApprovals: string[] = [];
         let needsFirstProjectXp = false;
 
-        if (!userProjectsSnap.empty) {
+        // Submission XP and the first-project bonus are only for approved projects.
+        const approvedProjectDocs = userProjectsSnap.docs.filter((d) => d.data()?.approvalStatus === 'approved');
+        if (approvedProjectDocs.length > 0) {
           const firstLedgerRef = db.collection('xpLedger').doc(`first_${callerUid}`);
           const firstSnap = await firstLedgerRef.get();
           if (!firstSnap.exists && !existingIds.has(`first_${callerUid}`)) {
             needsFirstProjectXp = true;
           }
 
-          for (const projDoc of userProjectsSnap.docs) {
+          for (const projDoc of approvedProjectDocs) {
             const projId = projDoc.id;
             const projData = projDoc.data() || {};
 
@@ -1089,6 +1036,8 @@ export default async function handler(req: any, res: any) {
         for (const writingDoc of userWritingsSnap.docs) {
           const writingId = writingDoc.id;
           const writingData = writingDoc.data() || {};
+          // Submission XP is only for approved writings.
+          if (writingData.approvalStatus !== 'approved') continue;
 
           const [submitSnap, wsubmitSnap] = await Promise.all([
             db.collection('xpLedger').doc(`submit_writing_${writingId}`).get(),
