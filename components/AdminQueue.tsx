@@ -704,6 +704,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   };
 
   const handleResetDatabase = async () => {
+    if (!import.meta.env.DEV) return; // never on the live site
     setProcessing('reset');
     try {
       await resetDatabase();
@@ -2827,6 +2828,8 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
          ===================================================================== */}
       {activeTab === 'projects' && (
         <>
+          {/* Wipes every project, vote and comment, so it only exists in local development. */}
+          {import.meta.env.DEV && (
           <div className="mb-6 flex justify-end">
             <Button
               onClick={() => setShowResetConfirm(true)}
@@ -2837,6 +2840,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
               <RotateCcw className="w-3.5 h-3.5" /> Reset Database
             </Button>
           </div>
+          )}
 
           {pendingProjects.length === 0 ? (
             <div className="text-center py-16 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800">
@@ -3189,7 +3193,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
       )}
 
       {/* Reset Database Confirmation Modal */}
-      {showResetConfirm && (
+      {import.meta.env.DEV && showResetConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
