@@ -1147,8 +1147,14 @@ export default async function handler(req: any, res: any) {
           });
         }
 
-        // Run batch write to grant all missing XP safely
-        const batch = db.batch();
+        // Grant all missing XP in one atomic batch. Ledger entries are *created*, not
+        // set: if another request (e.g. a second tab signing in at the same moment)
+        // already recorded one, the whole batch fails instead of paying twice.
+        const writes = db.batch();
+        const batch = {
+          set: (ref: FirebaseFirestore.DocumentReference, data: FirebaseFirestore.DocumentData) => writes.create(ref, data),
+          update: (ref: FirebaseFirestore.DocumentReference, data: Record<string, any>) => writes.update(ref, data),
+        };
         const userUpdates: Record<string, any> = {};
 
         if (needsOnboardingXp) {
@@ -1265,7 +1271,23 @@ export default async function handler(req: any, res: any) {
           batch.update(userRef, userUpdates);
         }
 
-        await batch.commit();
+        try {
+          await writes.commit();
+        } catch (err: any) {
+          // gRPC 6 = ALREADY_EXISTS: a concurrent reconcile got there first and paid it.
+          if (err?.code === 6 || /already exists/i.test(String(err?.message))) {
+            const fresh = (await userRef.get()).data() || {};
+            return res.status(200).json({
+              success: true,
+              awarded: 0,
+              reconciled: false,
+              reason: 'ALREADY_RECONCILED',
+              newTotalXp: Number(fresh.xp) || 0,
+              newTotalSeasonXp: Number(fresh.seasonXp) || 0,
+            });
+          }
+          throw err;
+        }
 
         const finalXp = currentXp + totalAwarded;
         const finalSeasonXp = currentSeasonXp + totalAwarded;
