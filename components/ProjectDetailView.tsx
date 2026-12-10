@@ -856,18 +856,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </span>
             </button>
 
-            {project.demoUrl ? (
+            {/* No placeholder when there's no demo: Source Code moves up instead. */}
+            {project.demoUrl && (
               <a href={project.demoUrl} target="_blank" rel="noreferrer" className="block">
                 <Button variant="primary" className="w-full justify-center rounded-xl">
                   <Monitor className="w-4 h-4" />
                   Live Demo
                 </Button>
               </a>
-            ) : (
-              <Button disabled variant="outline" className="w-full justify-center rounded-xl opacity-40">
-                <Monitor className="w-4 h-4" />
-                Demo Unavailable
-              </Button>
             )}
 
             {project.repoUrl ? (
