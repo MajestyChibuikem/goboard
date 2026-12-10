@@ -218,6 +218,12 @@ const LeaderboardPage: React.FC = () => {
   );
 };
 
+const PODIUM_STYLES = [
+  'bg-amber-400 text-amber-900',
+  'bg-neutral-300 text-neutral-700',
+  'bg-orange-300 text-orange-800',
+];
+
 const Row: React.FC<{ entry: LeaderboardEntry; position: number; score: number; isMe: boolean; isPioneer: boolean }> = ({
   entry,
   position,
@@ -232,12 +238,18 @@ const Row: React.FC<{ entry: LeaderboardEntry; position: number; score: number; 
         isMe ? 'bg-amber-50/70 dark:bg-amber-950/20' : ''
       }`}
     >
-      <span
-        className={`w-8 text-center text-sm font-bold tabular-nums ${
-          position === 1 ? 'text-amber-500' : position === 2 ? 'text-neutral-400' : position === 3 ? 'text-orange-400' : 'text-neutral-400'
-        }`}
-      >
-        {position}
+      <span className="w-8 shrink-0 flex justify-center">
+        {position <= 3 ? (
+          // Gold, silver and bronze, matching the leaderboard in the Browse sidebar.
+          <span
+            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold tabular-nums ${PODIUM_STYLES[position - 1]}`}
+            aria-label={`Rank ${position}`}
+          >
+            {position}
+          </span>
+        ) : (
+          <span className="text-sm font-bold tabular-nums text-neutral-400">{position}</span>
+        )}
       </span>
       {entry.photoURL ? (
         <img src={entry.photoURL} alt="" className="w-9 h-9 rounded-full object-cover" />
