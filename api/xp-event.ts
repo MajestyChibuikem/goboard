@@ -989,8 +989,11 @@ export default async function handler(req: any, res: any) {
         if (typeof department === 'string' && department.trim().length >= 2) {
           updates.department = department.trim();
         }
-        if (typeof academicLevel === 'string' && academicLevel.trim()) {
-          updates.academicLevel = academicLevel.trim();
+        // Same rule as completing onboarding: only canonical levels ("400 Level") are
+        // stored, so the student shows up on their level's leaderboard and feed.
+        const skippedLevel = normalizeAcademicLevel(academicLevel);
+        if (skippedLevel) {
+          updates.academicLevel = skippedLevel;
         }
         if (Array.isArray(interests)) {
           updates.interests = interests.filter((i: any) => typeof i === 'string').slice(0, 5);
