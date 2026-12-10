@@ -784,6 +784,7 @@ const App: React.FC = () => {
           <SubmitProjectModal
             onClose={() => setIsSubmitModalOpen(false)}
             onSubmit={handleAddProject}
+            existingRepoUrls={projects.filter((p) => user && p.authorUid === user.uid).map((p) => p.repoUrl || '')}
           />
         )}
       </AnimatePresence>

@@ -37,6 +37,19 @@ import { CONTRIBUTION_AREAS, ACADEMIC_LEVELS } from '../constants';
 interface SubmitProjectModalProps {
   onClose: () => void;
   onSubmit: (project: Omit<Project, 'id' | 'likes' | 'datePosted'>) => Promise<void> | void;
+  /** Repo URLs of the student's own projects already on GoBoard (any status). */
+  existingRepoUrls?: string[];
+}
+
+/** "https://github.com/Owner/Repo.git/" and "github.com/owner/repo" compare equal. */
+function normalizeRepoUrl(url: string): string {
+  return url
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '');
 }
 
 /** GitHub's generated social preview for a repo: a real cover instead of a random stock photo. */
@@ -71,7 +84,11 @@ function normalizeUrl(url: string): string {
   return `https://${trimmed}`;
 }
 
-export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose, onSubmit }) => {
+export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose, onSubmit, existingRepoUrls = [] }) => {
+  const alreadyOnGoBoard = React.useMemo(
+    () => new Set(existingRepoUrls.filter(Boolean).map(normalizeRepoUrl)),
+    [existingRepoUrls]
+  );
   const { profile } = useAuth();
   const [formData, setFormData] = useState({
     title: '',
@@ -493,6 +510,11 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
                                 {r.name}
                               </span>
                               <div className="flex items-center gap-1.5 text-[10px] text-neutral-400 shrink-0">
+                                {alreadyOnGoBoard.has(normalizeRepoUrl(r.htmlUrl)) && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold text-[9px] border border-amber-500/30">
+                                    Already on GoBoard
+                                  </span>
+                                )}
                                 {r.homepage && (
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold text-[9px] flex items-center gap-1 border border-emerald-500/30">
                                     <ExternalLink className="w-2.5 h-2.5" /> Deployed
@@ -629,32 +651,17 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-             <div>
-              <label className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Live Demo URL <span className="text-neutral-400 dark:text-neutral-500 font-normal">(optional)</span></label>
-              <input
-                name="demoUrl"
-                type="url"
-                value={formData.demoUrl}
-                onChange={handleChange}
-                placeholder="https://my-app.vercel.app"
-                className={inputStyles}
-              />
-            </div>
-             <div>
-              <label className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">GitHub Repository</label>
-              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 text-sm">
-                <Github className="w-4 h-4 text-neutral-600 dark:text-neutral-400 shrink-0" />
-                <span className="font-mono text-xs truncate flex-grow text-neutral-700 dark:text-neutral-300">
-                  {formData.repoUrl ? formData.repoUrl.replace('https://github.com/', '') : 'Select repo above'}
-                </span>
-                {formData.repoUrl ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                ) : (
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold uppercase">Required</span>
-                )}
-              </div>
-            </div>
+          {/* The chosen repo is shown in the GitHub picker above, so no second read-only box here. */}
+          <div>
+            <label className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Live Demo URL <span className="text-neutral-400 dark:text-neutral-500 font-normal">(optional)</span></label>
+            <input
+              name="demoUrl"
+              type="url"
+              value={formData.demoUrl}
+              onChange={handleChange}
+              placeholder="https://my-app.vercel.app"
+              className={inputStyles}
+            />
           </div>
 
           {/* ── Open to Contributions (Open-Source Collaboration) ── */}
