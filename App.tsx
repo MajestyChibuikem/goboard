@@ -239,7 +239,7 @@ const App: React.FC = () => {
     if (!user) return;
     try {
       await createProject(newProjectData, user.uid);
-      toast('Project submitted for review! +50 XP earned!', 'success');
+      toast("Project submitted for review! We'll let you know once an admin has checked it.", 'success');
       refreshProfile(true).catch(() => {});
     } catch (err: any) {
       console.error('Failed to create project:', err);
