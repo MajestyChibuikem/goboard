@@ -717,7 +717,9 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
         <div className="px-6 sm:px-8 pb-8">
           {/* Overlapping Avatar + Badge Tray Row */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14 mb-5 relative z-10">
-            <div className="flex items-end gap-4">
+            {/* On phones the badge tray sits under the avatar instead of beside it, so it
+                doesn't run up over the banner image. */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-3 sm:gap-4">
               {/* Avatar with hover camera */}
               <div className="relative group shrink-0">
                 <div
@@ -902,26 +904,28 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => handleTabChange('overview')}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'overview'
+              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${activeTab === 'overview'
                 ? 'bg-neutral-900 dark:bg-neutral-800 text-white shadow-xs border dark:border-neutral-700'
                 : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-neutral-100'
                 }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              Overview & Projects
+              <span className="sm:hidden">Overview</span>
+              <span className="hidden sm:inline">Overview & Projects</span>
             </motion.button>
             <motion.button
               type="button"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => handleTabChange('wallet')}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'wallet'
+              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${activeTab === 'wallet'
                 ? 'bg-neutral-900 dark:bg-neutral-800 text-white shadow-xs border dark:border-neutral-700'
                 : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-neutral-100'
                 }`}
             >
               <Coins className="w-3.5 h-3.5 text-amber-500" />
-              GoCoins Wallet & Payday Setup
+              <span className="sm:hidden">Wallet & Payday</span>
+              <span className="hidden sm:inline">GoCoins Wallet & Payday Setup</span>
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isFullyQualifiedForPayday
                   ? 'bg-emerald-500/20 text-emerald-400'
@@ -1008,7 +1012,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
               <div className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">{profile.seasonXp}</div>
               <div className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">Season XP</div>
             </div>
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 text-center">
+            {/* Full width on phones so the fifth card doesn't sit alone in half a row */}
+            <div className="col-span-2 sm:col-span-1 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 text-center">
               <div className="flex items-center justify-center gap-1">
                 <Flame className="w-5 h-5 text-orange-500" />
                 <span className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">{profile.streakDays}</span>
