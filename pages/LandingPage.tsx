@@ -617,6 +617,9 @@ const LandingPage: React.FC = () => {
           opacity: 1;
           transform: translateY(0);
         }
+        @media (prefers-reduced-motion: reduce) {
+          .landing-section { opacity: 1; transform: none; transition: none; }
+        }
       `}</style>
 
       {/* Auth Modal */}

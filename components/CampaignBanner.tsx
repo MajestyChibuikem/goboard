@@ -244,7 +244,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                     {/* Left Column: Editorial Intro & CTAs */}
                     <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
                       <div className="space-y-2">
-                        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                           {seasonLabel} · Technical Curriculum
                         </div>
                         <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
@@ -369,7 +369,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                             Connect
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                             {isFirstShipDone ? 'Ready' : 'Connected'}
                           </span>
                         )}
@@ -389,7 +389,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                   >
                     {!campaign ? (
                       <div className="py-6 text-center space-y-1.5">
-                        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                           {seasonLabel} · Campaign
                         </div>
                         <h2 className="text-lg font-bold text-neutral-900 dark:text-white">No campaign running right now</h2>

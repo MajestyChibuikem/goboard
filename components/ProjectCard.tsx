@@ -55,7 +55,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onClick, onVo
           <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
             {project.openToContributions && (
               <span
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-600/95 dark:bg-emerald-600/90 backdrop-blur-sm text-white shadow-sm"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-700/95 dark:bg-emerald-700/90 backdrop-blur-sm text-white shadow-sm"
                 title="Open to Pull Requests & Student Contributions"
               >
                 <GitPullRequest className="w-3 h-3" /> Open to PRs
@@ -143,7 +143,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onClick, onVo
             </span>
           </div>
 
-          <div className="flex items-center gap-3 text-[12px] text-neutral-400 dark:text-neutral-500">
+          <div className="flex items-center gap-3 text-[12px] text-neutral-500 dark:text-neutral-400">
             {project.githubMeta && (
               <span className="flex items-center gap-1 text-neutral-500 dark:text-neutral-400 font-medium" title={`GitHub Stars (${project.githubMeta.fullName})`}>
                 <Star className="w-3 h-3 text-amber-500 fill-amber-400" />

@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import { RouterProvider } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './components/Toast';
@@ -64,7 +65,11 @@ root.render(
         <AuthProvider>
           <ToastProvider>
             <UserCacheProvider>
-              <RouterProvider router={router} />
+              {/* Respect the OS "reduce motion" setting: framer-motion drops movement
+                  (slides, scales, springs) and keeps opacity fades. */}
+              <MotionConfig reducedMotion="user">
+                <RouterProvider router={router} />
+              </MotionConfig>
             </UserCacheProvider>
           </ToastProvider>
         </AuthProvider>
