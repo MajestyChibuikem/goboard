@@ -531,25 +531,25 @@ const HomePage: React.FC = () => {
               </button>
             )}
 
-            {/* Lit Club quick jump */}
+            {/* Lit Club quick jump (hidden on phones, where it is in the menu) */}
             <button
               type="button"
               onClick={() => navigate('/lit-club')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:border-neutral-300 dark:hover:border-neutral-700 transition-all cursor-pointer shadow-2xs"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:border-neutral-300 dark:hover:border-neutral-700 transition-all cursor-pointer shadow-2xs"
             >
               <BookOpen className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
-              <span className="hidden sm:inline">Lit Club</span>
-              {!LIT_CLUB_LIVE && <span className="hidden sm:inline rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Soon</span>}
+              <span>Lit Club</span>
+              {!LIT_CLUB_LIVE && <span className="rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Soon</span>}
             </button>
 
-            {/* Docs quick jump */}
+            {/* Docs quick jump (hidden on phones, where it is in the menu) */}
             <button
               type="button"
               onClick={() => navigate('/docs')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:border-neutral-300 dark:hover:border-neutral-700 transition-all cursor-pointer shadow-2xs"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:border-neutral-300 dark:hover:border-neutral-700 transition-all cursor-pointer shadow-2xs"
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-500" />
-              <span className="hidden sm:inline">Docs</span>
+              <span>Docs</span>
             </button>
 
             {/* Sort pills */}
