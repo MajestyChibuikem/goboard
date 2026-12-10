@@ -4,6 +4,7 @@ import {
   renderProjectPage,
   renderWritingPage,
   renderFallbackPage,
+  renderLitClubComingSoonPage,
 } from '../../api/_lib/pageRenderers';
 import { buildSitemapXml } from '../../api/_lib/sitemap';
 
@@ -101,5 +102,16 @@ describe('buildSitemapXml', () => {
     expect(xml).toContain('<loc>https://x.test/a?b=1&amp;c=2</loc>');
     expect(xml).toContain('<lastmod>2026-12-08</lastmod>');
     expect(xml).toContain('<priority>0.8</priority>');
+  });
+});
+
+describe('renderLitClubComingSoonPage', () => {
+  it('shows no writing content and stays out of search results', () => {
+    const page = renderLitClubComingSoonPage('https://goboard.test');
+    expect(page.noindex).toBe(true);
+    expect(page.title).toContain('coming soon');
+    expect(page.bodyHtml).toContain('Lit Club is coming soon');
+    expect(page.bodyHtml).not.toContain('/writing/');
+    expect(page.canonical).toBe('https://goboard.test/lit-club');
   });
 });

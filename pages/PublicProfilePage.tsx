@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { LIT_CLUB_LIVE } from '../shared/featureFlags';
 import {
   Trophy,
   Code2,
@@ -465,7 +466,7 @@ const PublicProfilePage: React.FC = () => {
             </section>
           )}
 
-          {writings.length > 0 && (
+          {LIT_CLUB_LIVE && writings.length > 0 && (
             <section>
               <h2 className="text-sm font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                 <BookOpen className="w-4 h-4" /> Writing ({writings.length})

@@ -10,7 +10,7 @@ import { CampaignHubTab } from './components/CampaignBanner';
 import { CampaignHubModal } from './components/CampaignHubModal';
 import { BadgeEarnedPopup } from './components/BadgeEarnedPopup';
 import { preloadPages } from './pageLoaders';
-import { LIT_CLUB_LIVE } from './featureFlags';
+import { LIT_CLUB_LIVE } from './shared/featureFlags';
 import { pickActiveCampaign, type Campaign } from './shared/campaigns';
 import { useNow } from './components/CampaignCountdown';
 import { Button } from './components/Button';

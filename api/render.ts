@@ -7,6 +7,7 @@ import {
   renderWritingPage,
   renderBrowsePage,
   renderLitClubPage,
+  renderLitClubComingSoonPage,
   renderFallbackPage,
   type ProjectData,
   type WritingData,
@@ -14,6 +15,7 @@ import {
 } from './_lib/pageRenderers.js';
 import { ACTIVE_QUESTS } from '../shared/questsConfig.js';
 import { BADGES, sortBadges } from '../shared/badges.js';
+import { LIT_CLUB_LIVE } from '../shared/featureFlags.js';
 
 // Server-rendered HTML for public pages (vercel.json rewrites /u/*, /project/*,
 // /writing/*, /browse and /lit-club here). Everyone gets the normal app; the HTML
@@ -113,6 +115,11 @@ async function loadAuthor(db: any, uid?: string): Promise<AuthorRef | null> {
 }
 
 async function buildPage(db: any, origin: string, kind: string, id: string): Promise<RenderedPage | null> {
+  // Before launch, Lit Club pages render a "Coming soon" page and no writing content.
+  if (!LIT_CLUB_LIVE && (kind === 'lit-club' || kind === 'writing')) {
+    return renderLitClubComingSoonPage(origin);
+  }
+
   if (kind === 'profile') {
     let uid: string | null = null;
     const handleSnap = await db.collection('handles').doc(id.toLowerCase()).get();
@@ -124,7 +131,9 @@ async function buildPage(db: any, origin: string, kind: string, id: string): Pro
 
     const [projSnap, writSnap] = await Promise.all([
       db.collection('projects').where('authorUid', '==', uid).where('approvalStatus', '==', 'approved').limit(50).get(),
-      db.collection('writings').where('authorUid', '==', uid).where('approvalStatus', '==', 'approved').limit(50).get(),
+      LIT_CLUB_LIVE
+        ? db.collection('writings').where('authorUid', '==', uid).where('approvalStatus', '==', 'approved').limit(50).get()
+        : Promise.resolve({ docs: [] }),
     ]);
     const projects = projSnap.docs.filter((d: any) => isPublic(d.data())).map((d: any) => toProject(d.id, d.data()));
     const writings = writSnap.docs.filter((d: any) => isPublic(d.data())).map((d: any) => toWriting(d.id, d.data()));
@@ -223,7 +232,9 @@ export default async function handler(req: any, res: any) {
 
   let page: RenderedPage | null = null;
   try {
-    if (KINDS.has(kind)) {
+    if (!LIT_CLUB_LIVE && (kind === 'lit-club' || kind === 'writing')) {
+      page = renderLitClubComingSoonPage(origin);
+    } else if (KINDS.has(kind)) {
       const adminMod = await import('./_lib/admin.js');
       if (adminMod.hasServiceAccountCredentials()) {
         page = await buildPage(adminMod.getAdminDb(), origin, kind, id);

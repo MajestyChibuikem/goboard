@@ -42,7 +42,7 @@ import {
   Github,
 } from 'lucide-react';
 import { useOutletContext, useNavigate, useNavigationType } from 'react-router-dom';
-import { LIT_CLUB_LIVE } from '../featureFlags';
+import { LIT_CLUB_LIVE } from '../shared/featureFlags';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
