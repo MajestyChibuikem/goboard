@@ -6,6 +6,11 @@ export interface GrantXpReadState {
   userExists: boolean;
   dailyTotal: number;
   grantAmount: number;
+  /**
+   * False for rewards exempt from the daily cap (admin approvals, quests, onboarding,
+   * first GitHub connection). They neither use up nor count towards the cap.
+   */
+  countsTowardDailyCap?: boolean;
   currentXp?: number;
   currentSeasonXp?: number;
 }
@@ -66,6 +71,7 @@ export async function readXpGrantState(
     userExists: true,
     dailyTotal,
     grantAmount,
+    countsTowardDailyCap: !bypassDailyCap,
     currentXp,
     currentSeasonXp,
   };
@@ -82,6 +88,8 @@ export class XpTransactionAccumulator {
     {
       xp: number;
       dailyTotal: number;
+      /** XP in this transaction that counts towards the daily cap. */
+      cappedXp: number;
       today: string;
       initialXp: number;
       initialSeasonXp: number;
@@ -124,13 +132,18 @@ export class XpTransactionAccumulator {
     const userEntry = this.userDeltas.get(userId) || {
       xp: 0,
       dailyTotal: readState.dailyTotal,
+      cappedXp: 0,
       today,
       initialXp: readState.currentXp ?? 0,
       initialSeasonXp: readState.currentSeasonXp ?? 0,
       ledgerIds: [],
     };
     userEntry.xp += readState.grantAmount;
-    userEntry.dailyTotal += readState.grantAmount;
+    // Cap-exempt rewards don't eat into the daily cap for everyday XP.
+    if (readState.countsTowardDailyCap !== false) {
+      userEntry.dailyTotal += readState.grantAmount;
+      userEntry.cappedXp += readState.grantAmount;
+    }
     userEntry.today = today;
     userEntry.ledgerIds = [...(userEntry.ledgerIds || []), ledgerId];
     this.userDeltas.set(userId, userEntry);
@@ -157,6 +170,7 @@ export class XpTransactionAccumulator {
     const userEntry = this.userDeltas.get(userId) || {
       xp: 0,
       dailyTotal: 0,
+      cappedXp: 0,
       today: '',
       initialXp: 0,
       initialSeasonXp: 0,
@@ -181,7 +195,7 @@ export class XpTransactionAccumulator {
 
     // 2. Set each user's daily record at most once
     for (const [userId, entry] of this.userDeltas.entries()) {
-      if (entry.xp > 0 && entry.today) {
+      if (entry.cappedXp > 0 && entry.today) {
         const dailyRef = db.collection('xpDaily').doc(`${userId}_${entry.today}`);
         tx.set(
           dailyRef,
