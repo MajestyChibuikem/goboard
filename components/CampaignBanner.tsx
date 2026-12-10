@@ -21,6 +21,25 @@ import {
 
 export type CampaignHubTab = 'quests' | 'upload' | 'tracker' | 'submissions';
 
+const MINIMIZED_KEY = 'gb_quests_panel_minimized';
+
+function loadMinimized(): boolean | null {
+  try {
+    const v = localStorage.getItem(MINIMIZED_KEY);
+    return v === null ? null : v === '1';
+  } catch {
+    return null;
+  }
+}
+
+function saveMinimized(value: boolean): void {
+  try {
+    localStorage.setItem(MINIMIZED_KEY, value ? '1' : '0');
+  } catch {
+    // Private mode or storage full: the choice just won't be remembered.
+  }
+}
+
 interface CampaignBannerProps {
   campaignConfig: CampaignConfig;
   /** The featured campaign from the admin editor, or null when none is published. */
@@ -40,9 +59,19 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
   onConnectGitHub,
   projects = [],
 }) => {
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
 
-  const [isMinimized, setIsMinimized] = useState(false);
+  // Collapsed/expanded is remembered on this device. With no saved choice, phones
+  // start collapsed for signed-out visitors so the first screen shows projects.
+  const [savedMinimized, setSavedMinimized] = useState<boolean | null>(loadMinimized);
+  const [isPhone] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches
+  );
+  const isMinimized = savedMinimized ?? (isPhone && (authLoading || !user));
+  const setIsMinimized = (value: boolean) => {
+    setSavedMinimized(value);
+    saveMinimized(value);
+  };
   const [activeView, setActiveView] = useState<'quests' | 'bounty'>('quests');
   const [adminPreviewUnlocked, setAdminPreviewUnlocked] = useState(false);
 
@@ -91,7 +120,9 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
               </span>
               <span className="text-xs sm:text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                 {activeView === 'quests'
-                  ? `Quests (${activeQuestsDoneCount}/${ACTIVE_QUESTS.length} completed)`
+                  ? user
+                    ? `Quests (${activeQuestsDoneCount}/${ACTIVE_QUESTS.length} completed)`
+                    : 'Earn XP with Git & terminal quests'
                   : !campaign
                   ? 'No campaign running right now'
                   : isCampaignUnlocked
