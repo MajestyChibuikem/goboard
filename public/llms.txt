@@ -24,14 +24,14 @@
   - **Quest 02 (0x00. Shell Basics, +50 XP)**: Creates 3 executable Bash scripts (`0-current_working_directory`, `1-listit`, `2-gouni_lab`) starting with `#!/bin/bash` on Line 1 inside `0x00-shell_basics/`.
   - Reaching the campaign's XP requirement (100 XP for Season 1) unlocks the current campaign.
 - **Campaigns**: Admins publish campaigns (brief, rubric, rewards, dates, XP requirement, solo/duo rules) from an in-app editor. Entries open and close on the published dates; voting locks once entries close. The current campaign, if any, is in `activeCampaign` at `/api/docs`. Season 1 opened with the GoUni Prayer Book Redesign.
-- **Lit Club**: Cross-faculty showcase for short stories, poetry, and technical essays across all university departments (+50 XP submission/approval).
+- **Lit Club (coming soon)**: A cross-faculty showcase for short stories, poetry and technical essays. Not open yet; `/lit-club` shows a coming-soon page until launch.
 - **Student Wallet & GoCoins (GC)**: Campus rewards balance eligible for seasonal Nigerian Naira (NGN) transfers upon admin verification of GoUni Student ID cards.
 - **Gemini AI Project Insight**: AI analysis reviewing technical architecture, potential impact, and growth suggestions.
 
 ## Key URLs & Platform Endpoints
 
 - [Project Showcase Feed](https://goboard-psi.vercel.app/browse): Discover student projects, filter by category or "Open to PRs".
-- [Lit Club](https://goboard-psi.vercel.app/lit-club): Read creative writing and technical essays.
+- [Lit Club](https://goboard-psi.vercel.app/lit-club): Coming soon.
 - Student profiles: `https://goboard-psi.vercel.app/u/{handle}` (public portfolio: projects, writing, quests, GitHub activity). Pages are server-rendered with schema.org `ProfilePage`/`Person` JSON-LD.
 - Projects: `https://goboard-psi.vercel.app/project/{slug}` (server-rendered with `SoftwareSourceCode` JSON-LD).
 - [Sitemap](https://goboard-psi.vercel.app/sitemap.xml): every public project, writing and profile.
