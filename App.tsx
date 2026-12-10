@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, CampaignConfig, SortOption } from './types';
-import { INITIAL_PROJECTS, CATEGORIES } from './constants';
+import { CATEGORIES } from './constants';
 import { SubmitProjectModal } from './components/SubmitProjectModal';
 import { AuthModal } from './components/AuthModal';
 import { NotificationBell } from './components/NotificationBell';
@@ -22,7 +22,6 @@ import {
   createProject,
   toggleVote,
   getUserVotes,
-  seedProjects,
   subscribeToUserVotes,
   toggleFavorite,
   subscribeToUserFavorites,
@@ -117,12 +116,9 @@ const App: React.FC = () => {
           return project.approvalStatus === 'approved';
         });
 
-        if (filtered.length > 0) {
-          setProjects(filtered);
-        } else if (!firestoreReady && isAdmin) {
-          seedProjects(INITIAL_PROJECTS).then(() => setFirestoreReady(true)).catch(console.error);
-          return;
-        }
+        // Always mirror the database, including an empty list, so a removed last
+        // project doesn't linger on screen.
+        setProjects(filtered);
         setFirestoreReady(true);
       }, isAdmin ? 'all' : 'approved', isAdmin, user?.uid);
     } catch (err) {
