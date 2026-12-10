@@ -930,7 +930,7 @@ export const WelcomePage: React.FC = () => {
                   <div>
                     <div className="text-xs font-bold text-neutral-900 dark:text-white">Software Submissions & Lit Club</div>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
-                      Earn +50 XP for submitting a software project (+100 XP for your first one!) and another +50 XP when approved by campus admins.
+                      Earn +100 XP when campus admins approve a software project you submit, plus a +100 XP bonus for your first one!
                     </p>
                   </div>
                 </div>
