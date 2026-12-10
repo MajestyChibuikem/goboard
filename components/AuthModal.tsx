@@ -77,7 +77,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
               Welcome to GoBoard
             </h2>
             <p className="text-[13px] text-neutral-500 dark:text-neutral-400 mt-1">
-              Sign in to showcase your software, write on Lit Club, upvote innovations, and earn XP.
+              Sign in to showcase your software, upvote innovations, and earn XP.
             </p>
           </div>
           <motion.button

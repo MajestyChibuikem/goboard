@@ -928,7 +928,7 @@ export const WelcomePage: React.FC = () => {
                     <FolderGit2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-neutral-900 dark:text-white">Software Submissions & Lit Club</div>
+                    <div className="text-xs font-bold text-neutral-900 dark:text-white">Software Submissions</div>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
                       Earn +100 XP when campus admins approve a software project you submit, plus a +100 XP bonus for your first one!
                     </p>

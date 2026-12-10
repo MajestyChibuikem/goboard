@@ -115,8 +115,8 @@ Every project page includes an on-demand AI Project Insight powered by Google Ge
 | :--- | :--- | :--- | :--- |
 | Complete User Onboarding | +25 XP | One-time | Ledger key `onboarding_{uid}` |
 | Connect GitHub Account | +15 XP | One-time | Ledger key `github_connect_{uid}` |
-| First Project Bonus | +100 XP | One-time | Combined with +50 XP submission (+150 XP total) |
-| Submit Project or Writing | +50 XP | Per submission | Valid repository or Lit Club piece |
+| First Project Bonus | +100 XP | One-time | Paid when the student's first project is approved |
+| Submit Project or Writing | +50 XP | Per approved submission | Paid when an admin approves it (nothing for rejected work) |
 | Project or Writing Approved | +50 XP | Per approval | Admin queue approval |
 | Active GitHub Coding Day | +15 XP | Daily | Public push event within last 7 days |
 | 3-Day Login Streak Bonus | +10 XP | Every 3 days | When `streakDays % 3 === 0` |
@@ -319,6 +319,8 @@ GoCoins (GC) are GoBoard's seasonal reward balance stored on student profiles (`
 ---
 
 ## Chapter 13: Lit Club
+
+> **Coming soon:** Lit Club is not open yet. Until launch, `/lit-club` and `/writing/:id` show a coming-soon page and writings are not public.
 
 The Literature Club (`/lit-club`) is GoBoard's creative and technical writing community open to students from all faculties.
 
