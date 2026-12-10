@@ -12,6 +12,7 @@ const factories = {
   project: () => import('./pages/ProjectPage'),
   litClub: () => import('./pages/LitClubPage'),
   writing: () => import('./pages/WritingPage'),
+  litClubSoon: () => import('./pages/LitClubComingSoonPage'),
   welcome: () => import('./pages/WelcomePage'),
   docs: () => import('./pages/DocsPage'),
   stats: () => import('./pages/StatsPage'),

@@ -4,6 +4,7 @@ import App from './App';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { NavigationProgress } from './components/NavigationProgress';
 import { lazyPage } from './pageLoaders';
+import { LIT_CLUB_LIVE } from './featureFlags';
 
 // Pages load through the router's `lazy` (not React.lazy + Suspense). The router
 // finishes downloading a page before it changes the URL, keeps the current page on
@@ -53,8 +54,9 @@ export const router = createBrowserRouter([
           { path: 'profile', lazy: lazyPage('profile') },
           { path: 'admin', lazy: lazyPage('admin') },
           { path: 'project/:id', lazy: lazyPage('project') },
-          { path: 'lit-club', lazy: lazyPage('litClub') },
-          { path: 'writing/:id', lazy: lazyPage('writing') },
+          // Lit Club shows a Coming soon page until LIT_CLUB_LIVE is switched on.
+          { path: 'lit-club', lazy: lazyPage(LIT_CLUB_LIVE ? 'litClub' : 'litClubSoon') },
+          { path: 'writing/:id', lazy: lazyPage(LIT_CLUB_LIVE ? 'writing' : 'litClubSoon') },
           { path: 'docs', lazy: lazyPage('docs') },
           { path: 'leaderboard', lazy: lazyPage('leaderboard') },
           { path: 'u/:handle', lazy: lazyPage('publicProfile') },
