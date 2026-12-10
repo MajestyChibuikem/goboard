@@ -8,11 +8,18 @@ import {
   Shield,
   MousePointer,
   Lightbulb,
+  Terminal,
+  Award,
+  Trophy,
+  Flag,
+  UserCircle,
+  ArrowRight,
 } from 'lucide-react';
 import { AuthModal } from '../components/AuthModal';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../contexts/AuthContext';
 import { usePageTitle } from '../utils/usePageTitle';
+import type { PlatformStats } from '../shared/platformStats';
 
 const LandingPage: React.FC = () => {
   usePageTitle();
@@ -32,6 +39,22 @@ const LandingPage: React.FC = () => {
       navigate(target);
     }
   }, [user, profile, navigate]);
+
+  // Live numbers for the "Level up" section. Fetched directly (not via telemetryService)
+  // so the landing page doesn't pull in Firestore; the strip just stays hidden on failure.
+  const [stats, setStats] = useState<PlatformStats | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/stats')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.totalUsers === 'number') setStats(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleBeginJourney = () => {
     if (user) {
@@ -96,6 +119,45 @@ const LandingPage: React.FC = () => {
     { icon: <Heart className="w-5 h-5" />, title: 'Community First', description: 'A supportive space for GoUni builders — vote, comment, and cheer each other on.' },
     { icon: <Shield className="w-5 h-5" />, title: 'Quality Assured', description: 'Every project is reviewed before going live — keeping the board high quality.' },
   ];
+
+  const growthFeatures = [
+    {
+      icon: <Terminal className="w-5 h-5" />,
+      title: 'Quests & XP',
+      description: 'Git and terminal quests, graded automatically against your own GitHub repo. Earn XP for quests, approved projects and helping others.',
+    },
+    {
+      icon: <Award className="w-5 h-5" />,
+      title: 'Ranks & Badges',
+      description: 'Climb six ranks from Freshman Coder to Hall of Fame, and collect badges like Pioneer, Shipper and Quest Master.',
+    },
+    {
+      icon: <Trophy className="w-5 h-5" />,
+      title: 'Leaderboards',
+      description: 'See where you stand this season or all time, against your own level (100L to 500L) or the whole university.',
+      link: { label: 'See the leaderboard', to: '/leaderboard' },
+    },
+    {
+      icon: <Flag className="w-5 h-5" />,
+      title: 'Campaigns',
+      description: 'Seasonal build and design challenges with a brief, a rubric and rewards. Earn enough XP to unlock them.',
+      link: { label: 'How campaigns work', to: '/docs' },
+    },
+    {
+      icon: <UserCircle className="w-5 h-5" />,
+      title: 'Your Public Portfolio',
+      description: 'Your own page at /u/your-handle with your projects, badges and GitHub activity, plus a PDF version for CVs and applications.',
+    },
+  ];
+
+  const statItems = stats
+    ? [
+        { label: 'Projects live', value: stats.approvedProjects },
+        { label: 'Students', value: stats.totalUsers },
+        { label: 'Quests completed', value: stats.questCompletions },
+        { label: 'Upvotes', value: stats.totalVotes },
+      ]
+    : [];
 
   return (
     <div className="min-h-screen font-sans overflow-x-hidden">
@@ -358,6 +420,82 @@ const LandingPage: React.FC = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════
+          SECTION 4b — LEVEL UP (dark, XP / badges / leaderboards / campaigns / portfolio)
+      ═══════════════════════════════════════════ */}
+      <section className="bg-[#0a0a0a] text-white px-6 py-24">
+        <div
+          ref={(el) => { sectionsRef.current[4] = el; }}
+          className="landing-section max-w-[1200px] mx-auto"
+        >
+          {/* Tag */}
+          <div className="flex items-center gap-2 mb-6">
+            <div className="w-2 h-2 rounded-full bg-amber-400" />
+            <span className="text-sm text-neutral-400">Level Up</span>
+          </div>
+
+          {/* Heading */}
+          <h2 className="text-3xl sm:text-4xl md:text-[44px] leading-[1.15] tracking-tight mb-12 max-w-3xl">
+            <span className="text-white font-semibold">More than a showcase. </span>
+            <span className="text-neutral-500">Learn, compete and build a portfolio that follows you after graduation.</span>
+          </h2>
+
+          {/* Live numbers (hidden until /api/stats answers) */}
+          {statItems.length > 0 && (
+            <dl className="grid grid-cols-2 md:grid-cols-4 gap-px mb-12 rounded-2xl overflow-hidden border border-white/[0.08] bg-white/[0.08]">
+              {statItems.map((item) => (
+                <div key={item.label} className="bg-[#0a0a0a] px-6 py-5">
+                  <dd className="text-2xl sm:text-3xl font-semibold tabular-nums">{item.value.toLocaleString()}</dd>
+                  <dt className="text-xs text-neutral-500 mt-1">{item.label}</dt>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {/* Feature cards + call to action */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {growthFeatures.map((f) => (
+              <div
+                key={f.title}
+                className="rounded-2xl p-7 flex flex-col gap-4 border border-white/[0.08] bg-white/[0.03]"
+              >
+                <div className="w-10 h-10 rounded-full border border-white/[0.12] flex items-center justify-center text-amber-400">
+                  {f.icon}
+                </div>
+                <h3 className="text-[15px] font-semibold">{f.title}</h3>
+                <p className="text-sm text-neutral-400 leading-relaxed">{f.description}</p>
+                {f.link && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(f.link.to)}
+                    className="mt-auto inline-flex items-center gap-1.5 text-sm font-medium text-white hover:text-amber-300 transition-colors cursor-pointer self-start"
+                  >
+                    {f.link.label}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+            <div className="rounded-2xl p-7 flex flex-col justify-between gap-6 bg-white text-neutral-900">
+              <div>
+                <h3 className="text-lg font-semibold mb-2">Start with your first quest</h3>
+                <p className="text-sm text-neutral-500 leading-relaxed">
+                  Sign in with Google or GitHub, link your GitHub account and earn your first 25 XP in minutes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleBeginJourney}
+                className="self-start inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-800 transition-colors cursor-pointer"
+              >
+                Begin Journey
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </div>
