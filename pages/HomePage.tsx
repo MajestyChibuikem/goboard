@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { useOutletContext, useNavigate, useNavigationType } from 'react-router-dom';
 import { LIT_CLUB_LIVE } from '../shared/featureFlags';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -88,6 +89,7 @@ export interface HomeContext {
 }
 
 const HomePage: React.FC = () => {
+  usePageTitle('Student projects');
   const {
     projects,
     firestoreReady,

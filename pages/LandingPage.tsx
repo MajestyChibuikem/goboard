@@ -12,8 +12,10 @@ import {
 import { AuthModal } from '../components/AuthModal';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const LandingPage: React.FC = () => {
+  usePageTitle();
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const sectionsRef = useRef<(HTMLDivElement | null)[]>([]);

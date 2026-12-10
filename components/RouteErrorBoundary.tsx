@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouteError, isRouteErrorResponse, useNavigate, useLocation } from 'react-router-dom';
 import { WifiOff, RefreshCw, AlertTriangle, Home, ArrowLeft, HelpCircle } from 'lucide-react';
 import { Button } from './Button';
+import { usePageTitle } from '../utils/usePageTitle';
 
 interface RouteErrorBoundaryProps {
   isNotFound?: boolean;
@@ -36,6 +37,7 @@ export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = ({ isNotFou
     propNotFound ||
     (isRouteErrorResponse(error) && error.status === 404) ||
     lowerMsg.includes('not found');
+  usePageTitle(is404 ? 'Page not found' : 'Something went wrong');
 
   // Automatic recovery when the network comes back online
   useEffect(() => {

@@ -1,8 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminQueue } from '../components/AdminQueue';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const AdminPage: React.FC = () => {
+  usePageTitle('Admin');
   const navigate = useNavigate();
 
   const handleBack = () => {

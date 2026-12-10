@@ -19,8 +19,10 @@ import { getPlatformStats, PlatformStats } from '../services/telemetryService';
 import { Button } from '../components/Button';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { VisitStats } from '../components/VisitStats';
+import { usePageTitle } from '../utils/usePageTitle';
 
 export const StatsPage: React.FC = () => {
+  usePageTitle('Stats');
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

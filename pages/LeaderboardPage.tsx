@@ -14,6 +14,7 @@ import { BADGES, PIONEER_XP, levelKey } from '../shared/badges';
 import { BadgeIcon, TopBadges } from '../components/BadgeIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { getRank } from '../services/utils';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const PAGE_SIZE = 25;
 const MAX_ROWS = 100;
@@ -21,6 +22,7 @@ const MAX_ROWS = 100;
 const scopeLabel = (scope: string) => (scope === 'global' ? 'Global' : scope.replace(' Level', 'L'));
 
 const LeaderboardPage: React.FC = () => {
+  usePageTitle('Leaderboard');
   const { user, profile } = useAuth();
   const [params, setParams] = useSearchParams();
   const myLevel = normalizeAcademicLevel(profile?.academicLevel);

@@ -39,6 +39,7 @@ import { RANKS } from '../services/utils';
 import { CLIENT_XP_VALUES, CLIENT_XP_LIMITS } from '../services/xpClient';
 import { ACTIVE_QUESTS } from '../shared/questsConfig';
 import { CONTRIBUTION_AREAS } from '../constants';
+import { usePageTitle } from '../utils/usePageTitle';
 
 interface SubHeading {
   id: string;
@@ -520,6 +521,7 @@ const ChapterShell: React.FC<ChapterShellProps> = ({
 };
 
 export const DocsPage: React.FC = () => {
+  usePageTitle('Docs');
   const navigate = useNavigate();
   const location = useLocation();
   const [activeSection, setActiveSection] = useState<string>('overview');

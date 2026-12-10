@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { usePageTitle } from '../utils/usePageTitle';
 
 type SortOption = 'newest' | 'votes' | 'comments';
 
@@ -41,6 +42,7 @@ const GENRE_FILTERS: { label: string; value: 'All' | WritingGenre; icon: React.R
 ];
 
 const LitClubPage: React.FC = () => {
+  usePageTitle('Lit Club');
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();

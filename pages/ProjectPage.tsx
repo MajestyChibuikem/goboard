@@ -6,6 +6,7 @@ import { getProjectBySlugOrId } from '../services/firestoreService';
 import { canViewItem } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
 import type { HomeContext } from './HomePage';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const ProjectPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +24,7 @@ const ProjectPage: React.FC = () => {
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
+  usePageTitle(project ? `${project.title} by ${project.displayName || project.studentName || 'a GoBoard student'}` : loading ? 'Project' : 'Project not found');
 
   // Try to find the project in the already-loaded list first, then fall back to Firestore
   useEffect(() => {

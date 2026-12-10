@@ -44,6 +44,7 @@ import { Button } from '../components/Button';
 import { BadgeIcon } from '../components/BadgeIcon';
 import { BADGES, sortBadges, type AwardedBadge, type BadgeId } from '../shared/badges';
 import { useToast } from '../components/Toast';
+import { usePageTitle } from '../utils/usePageTitle';
 
 interface PublicProfile {
   uid: string;
@@ -116,6 +117,8 @@ function setMeta(name: string, content: string, attr: 'name' | 'property' = 'nam
 }
 
 const PublicProfilePage: React.FC = () => {
+  // Placeholder until the profile loads; the effect below sets the real title.
+  usePageTitle('Profile');
   const { handle: param = '' } = useParams();
   const navigate = useNavigate();
   const { user, updateLocalProfile } = useAuth();
@@ -196,15 +199,11 @@ const PublicProfilePage: React.FC = () => {
     const desc =
       profile.bio ||
       `${[profile.department, profile.academicLevel].filter(Boolean).join(', ') || 'Student builder'} on GoBoard. ${projects.length} project${projects.length === 1 ? '' : 's'}, ${profile.xp.toLocaleString()} XP.`;
-    const prevTitle = document.title;
     document.title = title;
     setMeta('description', desc);
     setMeta('og:title', title, 'property');
     setMeta('og:description', desc, 'property');
     setMeta('og:url', profileUrl, 'property');
-    return () => {
-      document.title = prevTitle;
-    };
   }, [profile, projects.length, profileUrl]);
 
   // QR code for the printed / PDF portfolio, so a paper copy links back to the live page.
