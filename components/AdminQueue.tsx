@@ -1421,7 +1421,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
                       className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/60 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                     />
                   </div>
-                  <button
+                  <button aria-label="Refresh XP Audit"
                     onClick={loadXpAuditData}
                     disabled={xpHistoryLoading}
                     title="Refresh XP Audit"
@@ -1460,7 +1460,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
                 {selectedStudentAudit && (
                   <div className="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 text-xs font-bold">
                     <span>Filtering: {selectedStudentAudit.displayName}</span>
-                    <button
+                    <button aria-label="Close"
                       onClick={() => setXpSelectedUserUid(null)}
                       className="p-0.5 hover:bg-amber-200/60 dark:hover:bg-amber-900 rounded cursor-pointer"
                     >
@@ -3135,7 +3135,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
                 >
                   Open Original <ExternalLink className="w-3.5 h-3.5" />
                 </a>
-                <button
+                <button aria-label="Close"
                   type="button"
                   onClick={() => setLightboxImages([])}
                   className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
@@ -3147,7 +3147,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
 
             <div className="relative flex items-center justify-center bg-neutral-900 min-h-[50vh] max-h-[80vh]">
               {lightboxImages.length > 1 && (
-                <button
+                <button aria-label="Previous image"
                   type="button"
                   disabled={lightboxIndex === 0}
                   onClick={() =>
@@ -3166,7 +3166,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
               />
 
               {lightboxImages.length > 1 && (
-                <button
+                <button aria-label="Next image"
                   type="button"
                   disabled={lightboxIndex === lightboxImages.length - 1}
                   onClick={() =>
@@ -3196,7 +3196,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
               <h2 className="text-lg font-bold text-neutral-900 dark:text-white">
                 Reset Database?
               </h2>
-              <button
+              <button aria-label="Close"
                 onClick={() => setShowResetConfirm(false)}
                 className="p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer"
               >

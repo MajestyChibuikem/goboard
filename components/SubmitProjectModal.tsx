@@ -422,7 +422,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
             </div>
             <p className="text-[13px] text-neutral-400 dark:text-neutral-400 mt-0.5">Showcase your verified open-source software and invite student collaborators</p>
           </div>
-          <motion.button
+          <motion.button aria-label="Close"
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             onClick={onClose}
@@ -765,7 +765,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
           {imagePreview ? (
             <div className="relative rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700">
               <img src={imagePreview || undefined} alt="Preview" className="w-full h-48 object-cover" />
-              <button
+              <button aria-label="Remove image"
                 type="button"
                 onClick={() => { setImageFile(null); setImagePreview(null); }}
                 className="absolute top-2 right-2 p-1.5 bg-black/50 hover:bg-black/70 rounded-lg transition-colors cursor-pointer"

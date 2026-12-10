@@ -1058,7 +1058,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
                     <RefreshCw className={`w-3.5 h-3.5 ${syncingGitHub ? 'animate-spin' : ''}`} />
                     {syncingGitHub ? 'Syncing...' : 'Sync Activity'}
                   </button>
-                  <button
+                  <button aria-label="Disconnect GitHub"
                     type="button"
                     onClick={handleDisconnectGitHub}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-xs font-medium text-red-200 transition-colors cursor-pointer"
@@ -1296,7 +1296,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
-                                <button
+                                <button aria-label={repo.isPinned ? 'Unpin repository' : 'Pin to top of profile'}
                                   type="button"
                                   onClick={(e) => {
                                     e.preventDefault();
@@ -1312,7 +1312,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
                                 >
                                   <Pin className={`w-3 h-3 ${repo.isPinned ? 'fill-indigo-600 dark:fill-indigo-400' : ''}`} />
                                 </button>
-                                <a
+                                <a aria-label="View on GitHub"
                                   href={repo.htmlUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -1833,7 +1833,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
                   <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">Customize Profile</h2>
                   <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">Personalize your banner, theme accent, and bio</p>
                 </div>
-                <motion.button
+                <motion.button aria-label="Close"
                   whileHover={{ scale: 1.08 }}
                   whileTap={{ scale: 0.92 }}
                   onClick={() => setShowCustomizeModal(false)}
@@ -2397,7 +2397,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
             >
               <div className="flex items-center justify-between p-6 border-b border-neutral-100 dark:border-neutral-800">
                 <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">Edit Display Name</h2>
-                <motion.button
+                <motion.button aria-label="Close"
                   whileHover={{ scale: 1.08 }}
                   whileTap={{ scale: 0.92 }}
                   onClick={() => setShowEditName(false)}

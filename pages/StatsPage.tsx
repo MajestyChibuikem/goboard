@@ -57,7 +57,7 @@ export const StatsPage: React.FC = () => {
       <header className="sticky top-0 z-30 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link
+            <Link aria-label="Return to GoBoard"
               to="/browse"
               className="p-1.5 -ml-1.5 rounded-lg text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white transition-colors"
               title="Return to GoBoard"

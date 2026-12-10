@@ -1511,7 +1511,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 {editedImagePreview ? (
                   <div className="relative rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700">
                     <img src={editedImagePreview || undefined} alt="Preview" className="w-full h-40 object-cover" />
-                    <button
+                    <button aria-label="Remove image"
                       type="button"
                       onClick={() => { setEditedImageFile(null); setEditedImagePreview(null); }}
                       className="absolute top-2 right-2 p-1.5 bg-black/50 hover:bg-black/70 rounded-lg transition-colors cursor-pointer"
@@ -1558,7 +1558,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
           onClick={() => setShowImageViewer(false)}
         >
-          <button
+          <button aria-label="Close"
             className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors"
             onClick={() => setShowImageViewer(false)}
           >

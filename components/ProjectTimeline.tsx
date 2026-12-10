@@ -457,7 +457,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
           onClick={() => setExpandedImage(null)}
         >
-          <button
+          <button aria-label="Close"
             type="button"
             onClick={() => setExpandedImage(null)}
             className="absolute top-4 right-4 w-10 h-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition-colors cursor-pointer"

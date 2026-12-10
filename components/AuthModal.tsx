@@ -82,7 +82,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
               Sign in to showcase your software, upvote innovations, and earn XP.
             </p>
           </div>
-          <motion.button
+          <motion.button aria-label="Close"
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             onClick={onClose}

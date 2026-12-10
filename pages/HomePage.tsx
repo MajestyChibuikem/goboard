@@ -837,7 +837,7 @@ const HomePage: React.FC = () => {
             </div>
 
             {/* Close */}
-            <button
+            <button aria-label="Close"
               onClick={() => setShowMobileRightPanel(false)}
               className="absolute top-4 right-4 p-1.5 hover:bg-neutral-200 dark:hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer"
             >

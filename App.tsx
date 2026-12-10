@@ -365,12 +365,14 @@ const App: React.FC = () => {
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between">
 
           <div className="flex items-center gap-4 xl:gap-8 min-w-0 flex-1">
-            <button className="lg:hidden p-1.5 -ml-1.5 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+            <button aria-label="Open menu" aria-expanded={isMobileMenuOpen} className="lg:hidden p-1.5 -ml-1.5 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
               <Menu className="w-5 h-5" />
             </button>
 
-            <div
-              className="flex items-center gap-2.5 cursor-pointer shrink-0"
+            <button
+              type="button"
+              aria-label="GoBoard home"
+              className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-lg"
               onClick={() => {
                 setSelectedCategory('All');
                 setSearchQuery('');
@@ -389,7 +391,7 @@ const App: React.FC = () => {
               <span className="hidden sm:block text-[15px] font-bold tracking-tight text-neutral-900 dark:text-white">
                 GoBoard
               </span>
-            </div>
+            </button>
 
             {/* Desktop Search */}
             <HeaderSearch value={searchQuery} onChange={handleHeaderSearch} />
@@ -644,7 +646,7 @@ const App: React.FC = () => {
                   <img src="/logo.png" alt="GoBoard" className="w-7 h-7 rounded-lg object-contain" />
                   <span className="font-bold text-base text-neutral-900 dark:text-white">GoBoard</span>
                 </div>
-                <button onClick={() => setIsMobileMenuOpen(false)} className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer text-neutral-500 dark:text-neutral-400">
+                <button aria-label="Close" onClick={() => setIsMobileMenuOpen(false)} className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer text-neutral-500 dark:text-neutral-400">
                   <X className="w-5 h-5"/>
                 </button>
               </div>

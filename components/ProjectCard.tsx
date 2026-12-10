@@ -89,7 +89,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onClick, onVo
           </h3>
           <div className="flex items-center gap-1.5 shrink-0">
             {onToggleFavorite && (
-              <motion.button
+              <motion.button aria-label={favorited ? 'Remove from favorites' : 'Add to favorites'}
                 type="button"
                 whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.85 }}
