@@ -1032,7 +1032,9 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
                     </span>
                   </div>
                   <p className="text-[11px] text-neutral-400">
-                    Connect GitHub to import projects in 1 click, get recognized as a contributor, and track coding productivity
+                    {profile.githubProfile?.username
+                      ? `Synced from @${profile.githubProfile.displayUsername || profile.githubProfile.username}. Earn XP for each day you push code (GitHub-verified accounts).`
+                      : 'Connect GitHub to import projects in 1 click, get recognized as a contributor, and track coding productivity'}
                   </p>
                 </div>
               </div>
