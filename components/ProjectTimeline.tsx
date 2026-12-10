@@ -222,21 +222,23 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
       {/* Activity Filter Tabs (if both manual updates and commits exist) */}
       {(hasCommits || hasManual) && (
         <div className="flex items-center justify-between flex-wrap gap-2 mb-6">
-          <div className="inline-flex items-center bg-neutral-100 dark:bg-neutral-900 p-0.5 rounded-xl border border-neutral-200/60 dark:border-neutral-800 text-xs">
+          {/* max-w-full + scroll so these never push the page wider than a phone screen */}
+          <div className="inline-flex max-w-full overflow-x-auto items-center bg-neutral-100 dark:bg-neutral-900 p-0.5 rounded-xl border border-neutral-200/60 dark:border-neutral-800 text-xs">
             <button
               type="button"
               onClick={() => {
                 setFilter('all');
                 setShowAll(false);
               }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filter === 'all'
                   ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-2xs font-semibold'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>All Activity</span>
+              <span className="sm:hidden">All</span>
+              <span className="hidden sm:inline">All Activity</span>
               <span className="text-[10px] opacity-75">
                 ({combinedEntries.length})
               </span>
@@ -248,7 +250,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                 setFilter('milestones');
                 setShowAll(false);
               }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filter === 'milestones'
                   ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-2xs font-semibold'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
@@ -266,14 +268,15 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                   setFilter('commits');
                   setShowAll(false);
                 }}
-                className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   filter === 'commits'
                     ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-2xs font-semibold'
                     : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
                 }`}
               >
                 <GitCommit className="w-3.5 h-3.5 text-violet-500" />
-                <span>Git Commits</span>
+                <span className="sm:hidden">Commits</span>
+                <span className="hidden sm:inline">Git Commits</span>
                 <span className="text-[10px] opacity-75">
                   ({gitCommits.length})
                 </span>
