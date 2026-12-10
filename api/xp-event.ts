@@ -10,7 +10,7 @@ export default async function handler(req: any, res: any) {
   try {
     const [
       { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId },
-      { XP_VALUES, XP_LIMITS },
+      { XP_VALUES, XP_LIMITS, hasRewardableOnboarding },
       { getTodayString, readXpGrantState, applyXpGrantInTransaction, XpTransactionAccumulator },
       { fetchServerGitHubBundle },
       { FieldValue },
@@ -1021,10 +1021,9 @@ export default async function handler(req: any, res: any) {
         const newLedgerIds: string[] = [];
         let totalAwarded = 0;
 
-        // 1. Check Onboarding XP (+25 XP)
-        const hasCompletedOnboarding = Boolean(
-          userData.onboardingCompletedAt || (userData.department && userData.academicLevel)
-        );
+        // 1. Check Onboarding XP (+25 XP): only once the profile is actually filled in.
+        // Skipping onboarding sets onboardingCompletedAt too, so that alone doesn't count.
+        const hasCompletedOnboarding = hasRewardableOnboarding(userData);
         const onboardingLedgerRef = db.collection('xpLedger').doc(`onboarding_${callerUid}`);
         const onboardingSnap = await onboardingLedgerRef.get();
         const needsOnboardingXp =

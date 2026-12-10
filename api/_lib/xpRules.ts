@@ -1,3 +1,5 @@
+import { normalizeAcademicLevel } from '../../shared/profileOptions.js';
+
 export const XP_VALUES = {
   SUBMIT_PROJECT: 50,
   FIRST_PROJECT: 100,
@@ -24,3 +26,12 @@ export const XP_LIMITS = {
   COMMENT_XP_DAILY_CAP: 25, // Max comment-posting XP a single user can earn per day
   DAILY_XP_CAP: 200,       // Max non-approval XP a single user can receive per day across all actions
 } as const;
+
+/**
+ * The onboarding reward is for filling in your profile, not for reaching the end of
+ * the welcome flow: skipping marks onboarding as done but must not pay the reward.
+ */
+export function hasRewardableOnboarding(userData: { department?: unknown; academicLevel?: unknown }): boolean {
+  const department = typeof userData.department === 'string' ? userData.department.trim() : '';
+  return department.length >= 2 && normalizeAcademicLevel(userData.academicLevel) !== null;
+}
