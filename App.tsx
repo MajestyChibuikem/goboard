@@ -32,7 +32,7 @@ import {
   subscribeToCampaigns,
   DEFAULT_CAMPAIGN_CONFIG,
 } from './services/firestoreService';
-import { Trophy, Search, Plus, GraduationCap, Menu, X, Tag, Home, Zap, Layers, LogOut, User, Shield, Bitcoin, ShieldCheck, Cloud, Glasses, DollarSign, BookOpen, Coins, Sparkles, Compass } from 'lucide-react';
+import { Globe, Trophy, Search, Plus, GraduationCap, Menu, X, Tag, Home, Zap, Layers, LogOut, User, Shield, Bitcoin, ShieldCheck, Cloud, Glasses, DollarSign, BookOpen, Coins, Sparkles, Compass } from 'lucide-react';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -563,6 +563,15 @@ const App: React.FC = () => {
                            className="flex items-center gap-2 w-full px-3 py-2 text-[13px] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer"
                          >
                            <User className="w-4 h-4" /> My Profile & Wallet
+                         </button>
+                         <button
+                           onClick={() => { setShowUserMenu(false); navigate(`/u/${encodeURIComponent(profile?.handle || user.uid)}`); }}
+                           className="flex items-center gap-2 w-full px-3 py-2 text-[13px] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer"
+                         >
+                           <Globe className="w-4 h-4" /> My Public Profile
+                           {profile?.handle && (
+                             <span className="ml-auto text-[11px] text-neutral-400 dark:text-neutral-500 truncate">@{profile.handle}</span>
+                           )}
                          </button>
                          <button
                            onClick={() => { setShowUserMenu(false); navigate('/docs'); }}
