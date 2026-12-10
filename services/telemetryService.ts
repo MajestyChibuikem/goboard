@@ -24,8 +24,11 @@ export function subscribeToPlatformStatsLive(
 ): () => void {
   let users: Record<string, unknown>[] = [];
   let projects = { total: 0, approved: 0 };
+  // Each project keeps its own upvote count, so total them from the snapshot we already
+  // have instead of reading every vote document.
+  let totalVotes = 0;
 
-  const recompute = () => callback(computePlatformStats(users, projects, 0));
+  const recompute = () => callback(computePlatformStats(users, projects, totalVotes));
 
   const unsubUsers = onSnapshot(
     query(collection(db, 'users'), limit(2000)),
@@ -43,6 +46,10 @@ export function subscribeToPlatformStatsLive(
         total: snap.size,
         approved: snap.docs.filter((d) => d.data().approvalStatus === 'approved').length,
       };
+      totalVotes = snap.docs.reduce((sum, d) => {
+        const likes = d.data().likes;
+        return sum + (typeof likes === 'number' && likes > 0 ? likes : 0);
+      }, 0);
       recompute();
     },
     (err) => console.warn('[telemetry] projects onSnapshot error:', err)
