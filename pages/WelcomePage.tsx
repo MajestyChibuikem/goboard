@@ -31,6 +31,7 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { uploadStudentIdCard, saveOnboardingDraftFields, claimHandle } from '../services/firestoreService';
 import { HandlePicker, HandleStatus } from '../components/HandlePicker';
 import { normalizeHandle, suggestHandle } from '../shared/handles';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const WELCOME_DRAFT_KEY = 'goboard_welcome_draft';
 
@@ -53,6 +54,7 @@ function loadWelcomeDraft(): WelcomeDraft | null {
 }
 
 export const WelcomePage: React.FC = () => {
+  usePageTitle('Welcome');
   const { user, profile, connectGitHubWithOAuth, updateLocalProfile, refreshProfile, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();

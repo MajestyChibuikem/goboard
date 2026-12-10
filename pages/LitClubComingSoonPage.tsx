@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ArrowLeft, Feather } from 'lucide-react';
+import { usePageTitle } from '../utils/usePageTitle';
 
 // Placeholder content for the blurred preview behind the "Coming soon" card.
 const PREVIEW = [
@@ -14,6 +15,7 @@ const PREVIEW = [
 
 /** Shown at /lit-club and /writing/:id until Lit Club launches (see featureFlags.ts). */
 const LitClubComingSoonPage: React.FC = () => {
+  usePageTitle('Lit Club (coming soon)');
   const navigate = useNavigate();
 
   return (

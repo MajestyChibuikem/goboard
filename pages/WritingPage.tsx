@@ -6,6 +6,7 @@ import { getWritingById, toggleWritingVote, subscribeToUserLitVotes } from '../s
 import { canViewItem } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/Toast';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const WritingPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -17,6 +18,7 @@ const WritingPage: React.FC = () => {
 
   const [writing, setWriting] = useState<Writing | null>(null);
   const [loading, setLoading] = useState(true);
+  usePageTitle(writing ? `${writing.title}${writing.displayName ? ` by ${writing.displayName}` : ''} · Lit Club` : 'Lit Club');
   const [userLitVotes, setUserLitVotes] = useState<Set<string>>(new Set());
   const [votingPending, setVotingPending] = useState(false);
 

@@ -1,8 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserProfile } from '../components/UserProfile';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const ProfilePage: React.FC = () => {
+  usePageTitle('My profile');
   const navigate = useNavigate();
 
   const handleBack = () => {
