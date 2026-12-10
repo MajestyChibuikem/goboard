@@ -297,6 +297,22 @@ ${nav(origin)}
   };
 }
 
+/** Lit Club before launch (LIT_CLUB_LIVE is false): no writing content, kept out of search. */
+export function renderLitClubComingSoonPage(origin: string): RenderedPage {
+  return {
+    title: `Lit Club (coming soon) · ${SITE}`,
+    description: 'Lit Club, a home for short stories, poems and essays by GoBoard students, is coming soon.',
+    canonical: `${origin}/lit-club`,
+    bodyHtml: `<main>
+${nav(origin)}
+<h1>Lit Club is coming soon</h1>
+<p>A home for short stories, poems and essays by GoBoard students. Keep an eye on announcements for the launch.</p>
+</main>`,
+    jsonLd: null,
+    noindex: true,
+  };
+}
+
 /** For anything we can't (or mustn't) pre-render: the app still loads normally. */
 export function renderFallbackPage(origin: string, path: string): RenderedPage {
   return {

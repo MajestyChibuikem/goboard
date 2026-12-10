@@ -1,4 +1,5 @@
 import { buildSitemapXml, type SitemapEntry } from './_lib/sitemap.js';
+import { LIT_CLUB_LIVE } from '../shared/featureFlags.js';
 
 // /sitemap.xml (rewritten here by vercel.json): public pages, approved projects and
 // writings, and every claimed profile handle. Cached for an hour at the edge.
@@ -17,7 +18,8 @@ export default async function handler(req: any, res: any) {
   const entries: SitemapEntry[] = [
     { loc: `${origin}/`, changefreq: 'weekly', priority: 1 },
     { loc: `${origin}/browse`, changefreq: 'daily', priority: 0.9 },
-    { loc: `${origin}/lit-club`, changefreq: 'daily', priority: 0.7 },
+    // Lit Club is listed once it launches.
+    ...(LIT_CLUB_LIVE ? [{ loc: `${origin}/lit-club`, changefreq: 'daily' as const, priority: 0.7 }] : []),
     { loc: `${origin}/docs`, changefreq: 'monthly', priority: 0.6 },
     { loc: `${origin}/stats`, changefreq: 'weekly', priority: 0.4 },
   ];
@@ -28,7 +30,9 @@ export default async function handler(req: any, res: any) {
       const db = adminMod.getAdminDb();
       const [projects, writings, handles] = await Promise.all([
         db.collection('projects').where('approvalStatus', '==', 'approved').select('slug', 'isSuspended', 'datePosted').get(),
-        db.collection('writings').where('approvalStatus', '==', 'approved').select('isSuspended', 'datePosted').get(),
+        LIT_CLUB_LIVE
+          ? db.collection('writings').where('approvalStatus', '==', 'approved').select('isSuspended', 'datePosted').get()
+          : Promise.resolve({ docs: [] as any[] }),
         db.collection('handles').select().get(),
       ]);
       for (const d of projects.docs) {

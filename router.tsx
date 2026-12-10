@@ -4,7 +4,7 @@ import App from './App';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { NavigationProgress } from './components/NavigationProgress';
 import { lazyPage } from './pageLoaders';
-import { LIT_CLUB_LIVE } from './featureFlags';
+import { LIT_CLUB_LIVE } from './shared/featureFlags';
 
 // Pages load through the router's `lazy` (not React.lazy + Suspense). The router
 // finishes downloading a page before it changes the URL, keeps the current page on
