@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { BADGES, type AwardedBadge } from '../shared/badges';
 import { BadgeIcon } from './BadgeIcon';
 import { findUnseenBadges, loadSeenBadges, saveSeenBadges } from '../services/badgeSeen';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface Props {
   uid: string | null | undefined;
@@ -45,12 +46,7 @@ export const BadgeEarnedPopup: React.FC<Props> = ({ uid, badges, onViewProfile }
     if (thenViewProfile) onViewProfile();
   };
 
-  useEffect(() => {
-    if (!current) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && dismiss();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+  useEscapeKey(() => dismiss(), !!current);
 
   const def = current ? BADGES[current.id] : null;
 

@@ -45,6 +45,7 @@ import { useOutletContext, useNavigate, useNavigationType } from 'react-router-d
 import { LIT_CLUB_LIVE } from '../shared/featureFlags';
 import { usePageTitle } from '../utils/usePageTitle';
 import { isFreshPageLoad } from '../utils/inAppNavigation';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -236,6 +237,8 @@ const HomePage: React.FC = () => {
   const [showEditNoticeModal, setShowEditNoticeModal] = useState(false);
   const [noticeEditText, setNoticeEditText] = useState(boardNotice.content);
   const [showMobileRightPanel, setShowMobileRightPanel] = useState(false);
+  useEscapeKey(() => setShowMobileRightPanel(false), showMobileRightPanel);
+  useEscapeKey(() => setShowEditNoticeModal(false), showEditNoticeModal);
 
   const openToContributionsCount = useMemo(
     () => projects.filter(p => p.openToContributions && !p.isSuspended).length,

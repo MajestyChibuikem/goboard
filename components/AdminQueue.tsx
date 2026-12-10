@@ -86,6 +86,7 @@ interface AdminQueueProps {
 }
 
 import { CampaignEditor } from './admin/CampaignEditor';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 type AdminTab =
   | 'analytics'
@@ -219,6 +220,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
 
   // Lightbox inspector state (for multi-page exam papers & ID cards)
   const [lightboxImages, setLightboxImages] = useState<string[]>([]);
+  useEscapeKey(() => setLightboxImages([]), lightboxImages.length > 0);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [lightboxCaption, setLightboxCaption] = useState('');
 

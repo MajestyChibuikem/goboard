@@ -14,6 +14,7 @@ import {
   Layers,
   Sparkles,
 } from 'lucide-react';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface ProjectTimelineProps {
   updates: ProjectUpdate[];
@@ -48,6 +49,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
   repoUrl,
 }) => {
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
+  useEscapeKey(() => setExpandedImage(null), expandedImage !== null);
   const [showAll, setShowAll] = useState(false);
   const [gitCommits, setGitCommits] = useState<GitHubCommitItem[]>([]);
   const [loadingCommits, setLoadingCommits] = useState<boolean>(false);

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
 import { HeaderSearch } from './components/HeaderSearch';
 import { noteInAppNavigation } from './utils/inAppNavigation';
+import { useEscapeKey } from './utils/useEscapeKey';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, CampaignConfig, SortOption } from './types';
 import { CATEGORIES } from './constants';
@@ -91,7 +92,9 @@ const App: React.FC = () => {
   const [showFavorites, setShowFavorites] = useState(false);
   const [showOpenToContributions, setShowOpenToContributions] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  useEscapeKey(() => setIsMobileMenuOpen(false), isMobileMenuOpen);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  useEscapeKey(() => setShowUserMenu(false), showUserMenu);
   const [userVotes, setUserVotes] = useState<Set<string>>(new Set());
   const [votingPending, setVotingPending] = useState<Set<string>>(new Set());
   const [userFavorites, setUserFavorites] = useState<Set<string>>(new Set());

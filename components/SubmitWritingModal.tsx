@@ -5,6 +5,7 @@ import { WritingGenre } from '../types';
 import { createWriting } from '../services/firestoreService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './Toast';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface SubmitWritingModalProps {
   onClose: () => void;
@@ -12,6 +13,7 @@ interface SubmitWritingModalProps {
 }
 
 export const SubmitWritingModal: React.FC<SubmitWritingModalProps> = ({ onClose, onSubmitted }) => {
+  useEscapeKey(onClose);
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const [formData, setFormData] = useState({ title: '', genre: 'essay' as WritingGenre, body: '' });

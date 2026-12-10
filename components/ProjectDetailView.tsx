@@ -36,6 +36,7 @@ import { ProjectStargazersModal } from './ProjectStargazersModal';
 import { useResolvedUser } from '../contexts/UserCacheContext';
 import { GeminiInsight } from '../types';
 import { STATUS_CONFIG, CONTRIBUTION_AREAS } from '../constants';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface ProjectDetailViewProps {
   project: Project;
@@ -75,6 +76,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [showEditDescriptionModal, setShowEditDescriptionModal] = useState(false);
   const [editedDescription, setEditedDescription] = useState(project.description);
   const [showEditDetailsModal, setShowEditDetailsModal] = useState(false);
+  useEscapeKey(() => setShowDeleteModal(false), showDeleteModal);
+  useEscapeKey(() => setShowSuspendModal(false), showSuspendModal);
+  useEscapeKey(() => setShowImageViewer(false), showImageViewer);
+  useEscapeKey(() => setShowEditDescriptionModal(false), showEditDescriptionModal);
+  useEscapeKey(() => setShowEditDetailsModal(false), showEditDetailsModal);
   const [editedDemoUrl, setEditedDemoUrl] = useState(project.demoUrl || '');
   const [editedRepoUrl, setEditedRepoUrl] = useState(project.repoUrl || '');
   const [editedWebsiteUrl, setEditedWebsiteUrl] = useState(project.websiteUrl || '');

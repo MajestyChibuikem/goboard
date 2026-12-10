@@ -15,6 +15,7 @@ import {
   Sparkles,
   HeartHandshake,
 } from 'lucide-react';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface ContributeModalProps {
   project: Project;
@@ -31,6 +32,7 @@ export const ContributeModal: React.FC<ContributeModalProps> = ({
   isAuthor,
 }) => {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  useEscapeKey(onClose);
   const [prUrlOrTitle, setPrUrlOrTitle] = useState('');
   const [sendingNotification, setSendingNotification] = useState(false);
   const [notificationSent, setNotificationSent] = useState(false);

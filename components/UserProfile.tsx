@@ -58,6 +58,7 @@ import {
   ACADEMIC_LEVELS,
   GITHUB_LANGUAGE_COLORS,
 } from '../constants';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface UserProfileProps {
   onBack: () => void;
@@ -162,6 +163,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
 
   // Discord profile customization modal state
   const [showCustomizeModal, setShowCustomizeModal] = useState(false);
+  useEscapeKey(() => setShowEditName(false), showEditName);
+  useEscapeKey(() => setShowCustomizeModal(false), showCustomizeModal);
   const [savingProfile, setSavingProfile] = useState(false);
   const [customForm, setCustomForm] = useState({
     bannerPreset: 'gradient-blue',

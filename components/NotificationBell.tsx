@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { subscribeToUserNotifications, markNotificationAsViewed } from '../services/firestoreService';
 import { Notification } from '../types';
 import { NotificationItem } from './NotificationItem';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface NotificationBellProps {
   onProjectClick?: (projectId: string) => void;
@@ -24,6 +25,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
 }) => {
   const { user } = useAuth();
   const [showDropdown, setShowDropdown] = useState(false);
+  useEscapeKey(() => setShowDropdown(false), showDropdown);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 

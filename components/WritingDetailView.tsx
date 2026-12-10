@@ -9,6 +9,7 @@ import { useToast } from './Toast';
 import { addWritingComment, awardCommentXP, deleteWriting, suspendWriting, restoreWriting } from '../services/firestoreService';
 import { UserAvatar } from './UserAvatar';
 import { useResolvedUser } from '../contexts/UserCacheContext';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 const GENRE_CONFIG: Record<WritingGenre, { label: string; icon: React.ReactNode; bg: string; text: string; border: string }> = {
   'short-story': {
@@ -59,6 +60,8 @@ export const WritingDetailView: React.FC<WritingDetailViewProps> = ({
   const { toast } = useToast();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
+  useEscapeKey(() => setShowDeleteModal(false), showDeleteModal);
+  useEscapeKey(() => setShowSuspendModal(false), showSuspendModal);
   const [suspensionReason, setSuspensionReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
