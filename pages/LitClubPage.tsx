@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePageTitle } from '../utils/usePageTitle';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 type SortOption = 'newest' | 'votes' | 'comments';
 
@@ -70,6 +71,8 @@ const LitClubPage: React.FC = () => {
   const [showEditNoticeModal, setShowEditNoticeModal] = useState(false);
   const [noticeEditText, setNoticeEditText] = useState(boardNotice.content);
   const [showMobileRightPanel, setShowMobileRightPanel] = useState(false);
+  useEscapeKey(() => setShowMobileRightPanel(false), showMobileRightPanel);
+  useEscapeKey(() => setShowEditNoticeModal(false), showEditNoticeModal);
 
   // Subscribe to writings, seed demo data if collection is empty
   useEffect(() => {

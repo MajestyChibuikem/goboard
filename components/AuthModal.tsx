@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface AuthModalProps {
   onClose: () => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
+  useEscapeKey(onClose);
   const { signInWithGoogle, signInWithGitHub } = useAuth();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

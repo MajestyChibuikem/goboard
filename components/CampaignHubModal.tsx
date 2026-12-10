@@ -60,6 +60,7 @@ import {
   Heart,
   Figma,
 } from 'lucide-react';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 const MODAL_ANIM_MS = 180;
 
@@ -90,6 +91,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<CampaignHubTab>(initialTab);
+  useEscapeKey(onClose);
   const [connectingGitHub, setConnectingGitHub] = useState(false);
   const [adminPreviewUnlocked, setAdminPreviewUnlocked] = useState(false);
 

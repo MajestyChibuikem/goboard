@@ -33,6 +33,7 @@ import {
 } from '../services/githubService';
 import { useAuth } from '../contexts/AuthContext';
 import { CONTRIBUTION_AREAS, ACADEMIC_LEVELS } from '../constants';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface SubmitProjectModalProps {
   onClose: () => void;
@@ -89,6 +90,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     () => new Set(existingRepoUrls.filter(Boolean).map(normalizeRepoUrl)),
     [existingRepoUrls]
   );
+  useEscapeKey(onClose);
   const { profile } = useAuth();
   const [formData, setFormData] = useState({
     title: '',

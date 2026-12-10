@@ -16,6 +16,7 @@ import {
   Loader2,
   Sparkles,
 } from 'lucide-react';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface ProjectStargazersModalProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export const ProjectStargazersModal: React.FC<ProjectStargazersModalProps> = ({
 }) => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'supporters' | 'github'>('supporters');
+  useEscapeKey(onClose, isOpen);
   const [voters, setVoters] = useState<ProjectVoterInfo[]>([]);
   const [loadingVoters, setLoadingVoters] = useState(true);
   const [stargazers, setStargazers] = useState<GitHubStargazerItem[]>([]);
