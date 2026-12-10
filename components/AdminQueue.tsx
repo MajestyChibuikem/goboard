@@ -876,17 +876,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
         >
           <BarChart3 className="w-3.5 h-3.5 text-amber-500" />
           Analytics
-          {platformStats && (
-            <span
-              className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                activeTab === 'analytics'
-                  ? 'bg-amber-400 text-neutral-950'
-                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-              }`}
-            >
-              {platformStats.totalUsers}
-            </span>
-          )}
+          {/* No count badge: amber badges on these tabs mean "needs your action". */}
         </button>
 
         <button
