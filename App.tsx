@@ -88,7 +88,17 @@ const App: React.FC = () => {
   const [campaignHubInitialTab, setCampaignHubInitialTab] = useState<CampaignHubTab>('upload');
 
   // Determine current page from URL for sidebar highlighting
-  const currentPage = location.pathname === '/profile' ? 'profile' : location.pathname === '/admin' ? 'admin' : location.pathname.startsWith('/lit-club') || location.pathname.startsWith('/writing/') ? 'lit-club' : location.pathname.startsWith('/docs') ? 'docs' : location.pathname.startsWith('/leaderboard') ? 'leaderboard' : 'home';
+  // Which nav item to highlight. Pages without their own item (public profiles,
+  // the 404 page) highlight nothing rather than falling back to Projects.
+  const path = location.pathname;
+  const currentPage =
+    path === '/profile' ? 'profile'
+    : path === '/admin' ? 'admin'
+    : path.startsWith('/lit-club') || path.startsWith('/writing/') ? 'lit-club'
+    : path.startsWith('/docs') ? 'docs'
+    : path.startsWith('/leaderboard') ? 'leaderboard'
+    : path === '/browse' || path.startsWith('/project/') ? 'home'
+    : 'none';
 
   // Close open menus on navigation (ScrollRestoration handles scroll position preservation)
   useEffect(() => {
