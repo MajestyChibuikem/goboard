@@ -32,6 +32,20 @@ html.dark {
   color-scheme: dark;
 }
 
+/* Keyboard focus: one visible ring for links and buttons, shown only for keyboard (and
+   other non-pointer) focus, never on mouse clicks. In the base layer so components that
+   draw their own ring (e.g. <Button> with focus:outline-none + ring) keep just theirs. */
+@layer base {
+  :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"]), summary):focus-visible {
+    outline: 2px solid var(--color-gouni-primary);
+    outline-offset: 2px;
+  }
+
+  html.dark :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"]), summary):focus-visible {
+    outline-color: #93c5fd;
+  }
+}
+
 body {
   background-color: #fafafa;
   color: #171717;

@@ -122,7 +122,7 @@ export const AddUpdateForm: React.FC<AddUpdateFormProps> = ({
         {imagePreview ? (
           <div className="relative inline-block">
             <img src={imagePreview || undefined} alt="Preview" className="h-28 rounded-xl border border-neutral-200 dark:border-neutral-700 object-cover" />
-            <button
+            <button aria-label="Remove image"
               type="button"
               onClick={clearImage}
               className="absolute -top-2 -right-2 w-6 h-6 bg-neutral-900 dark:bg-neutral-700 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors"

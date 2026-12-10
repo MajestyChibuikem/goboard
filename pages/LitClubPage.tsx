@@ -376,7 +376,7 @@ const LitClubPage: React.FC = () => {
       </aside>
 
       {/* Mobile right-panel toggle */}
-      <button
+      <button aria-label="Leaderboard & Info"
         onClick={() => setShowMobileRightPanel(true)}
         className="xl:hidden fixed bottom-6 right-6 z-40 w-12 h-12 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-full shadow-lg flex items-center justify-center hover:bg-neutral-800 dark:hover:bg-neutral-100 transition-colors cursor-pointer"
         title="Leaderboard & Info"
@@ -394,7 +394,7 @@ const LitClubPage: React.FC = () => {
             <div className="flex justify-center mb-2">
               <div className="w-10 h-1 bg-neutral-300 dark:bg-neutral-700 rounded-full" />
             </div>
-            <button
+            <button aria-label="Close"
               onClick={() => setShowMobileRightPanel(false)}
               className="absolute top-4 right-4 p-1.5 hover:bg-neutral-200 dark:hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer"
             >

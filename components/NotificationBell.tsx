@@ -65,7 +65,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
         whileTap={{ scale: 0.92 }}
         onClick={() => setShowDropdown(!showDropdown)}
         className="relative p-2 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer"
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+        aria-expanded={showDropdown}
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (

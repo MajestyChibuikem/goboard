@@ -57,7 +57,7 @@ export const SubmitWritingModal: React.FC<SubmitWritingModalProps> = ({ onClose,
             <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Submit a Writing</h2>
             <p className="text-[13px] text-neutral-400 dark:text-neutral-500 mt-0.5">Share your piece with the Literature Club</p>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 cursor-pointer">
+          <button aria-label="Close" onClick={onClose} className="p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
