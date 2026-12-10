@@ -457,7 +457,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
         exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 8 }}
         transition={{ duration: MODAL_ANIM_MS / 1000, ease: [0.2, 0.8, 0.2, 1] }}
         style={{ willChange: 'transform, opacity' }}
-        className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-neutral-950 rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl h-[min(90vh,860px)] bg-white dark:bg-neutral-950 rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Modal Header */}
         <div className="p-5 sm:p-6 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-4 bg-neutral-50/70 dark:bg-neutral-900/50">
@@ -495,7 +495,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
 
         {/* Navigation Tabs */}
         <div className="px-5 sm:px-6 pt-3 border-b border-neutral-200 dark:border-neutral-800 flex items-center gap-2 overflow-x-auto bg-neutral-50/40 dark:bg-neutral-900/30">
-          {[
+          {(campaign ? [
             { id: 'quests' as CampaignHubTab, label: 'Quests', icon: Terminal },
             {
               id: 'tracker' as CampaignHubTab,
@@ -512,9 +512,13 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
               label: isCampaignUnlocked ? `Submissions (${submissions.length})` : 'Submissions',
               icon: isCampaignUnlocked ? Trophy : Lock,
             },
-          ].map((tab) => {
+          ] : [
+            // No campaign running: one "Campaign" tab instead of three tabs that all say so.
+            { id: 'quests' as CampaignHubTab, label: 'Quests', icon: Terminal },
+            { id: 'tracker' as CampaignHubTab, label: 'Campaign', icon: Trophy },
+          ]).map((tab) => {
             const Icon = tab.icon;
-            const active = activeTab === tab.id;
+            const active = activeTab === tab.id || (!campaign && tab.id === 'tracker' && activeTab !== 'quests');
             return (
               <button
                 key={tab.id}
