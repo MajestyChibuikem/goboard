@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
 import { HeaderSearch } from './components/HeaderSearch';
+import { noteInAppNavigation } from './utils/inAppNavigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, CampaignConfig, SortOption } from './types';
 import { CATEGORIES } from './constants';
@@ -54,6 +55,15 @@ const App: React.FC = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+  // Count page changes after the first render so pages can tell Back/Forward from a fresh load.
+  const isFirstLocation = useRef(true);
+  useEffect(() => {
+    if (isFirstLocation.current) {
+      isFirstLocation.current = false;
+      return;
+    }
+    noteInAppNavigation();
+  }, [location.key]);
   // Search only filters the browse page, so typing anywhere else takes you there.
   const handleHeaderSearch = (value: string) => {
     setSearchQuery(value);
