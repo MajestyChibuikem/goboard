@@ -454,7 +454,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <h1 className="text-3xl font-bold text-neutral-900 dark:text-white tracking-tight">{project.title}</h1>
           {/* Status badge */}
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${STATUS_CONFIG[project.status].color}`}>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border dark:bg-neutral-900 dark:border-neutral-700 ${STATUS_CONFIG[project.status].color}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${STATUS_CONFIG[project.status].dot}`} />
             {STATUS_CONFIG[project.status].label}
           </span>

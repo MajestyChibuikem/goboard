@@ -10,6 +10,10 @@
   --color-gouni-dark: #0f172a;
   --color-gouni-light: #fafafa;
 
+  /* Between neutral-800 and neutral-900; used for raised surfaces in dark mode. Tailwind
+     has no 850 step, so without this every dark:bg-neutral-850 rendered nothing. */
+  --color-neutral-850: oklch(0.237 0 0);
+
   --color-surface: #ffffff;
   --color-surface-hover: #fafafa;
   --color-surface-muted: #f5f5f5;
@@ -109,6 +113,26 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-gb-nav-progress { animation-duration: 3s; }
+}
+
+/* Visitors who ask their OS for less motion: no slide-ins, bounces or pulsing. Content
+   still appears (fade-ins end visible); only the movement is dropped. framer-motion
+   animations are handled by <MotionConfig reducedMotion="user"> in index.tsx. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-slide-up,
+  [class*="animate-fade-up-delay"] {
+    animation: none;
+    opacity: 1;
+  }
+  .animate-bounce,
+  .animate-pulse,
+  .animate-ping {
+    animation: none;
+  }
+  html:focus-within {
+    scroll-behavior: auto;
+  }
 }
 
 /* Hide scrollbar utility */
