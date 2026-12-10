@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
+import { HeaderSearch } from './components/HeaderSearch';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Project, Category, CampaignConfig, SortOption } from './types';
 import { CATEGORIES } from './constants';
@@ -53,6 +54,11 @@ const App: React.FC = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+  // Search only filters the browse page, so typing anywhere else takes you there.
+  const handleHeaderSearch = (value: string) => {
+    setSearchQuery(value);
+    if (value && location.pathname !== '/browse') navigate('/browse');
+  };
 
   // Fetch the pages people open from the feed while the browser is idle, so the
   // first click on a project, writing or profile opens straight away.
@@ -335,13 +341,13 @@ const App: React.FC = () => {
       <header className="sticky top-0 z-40 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-xl border-b border-neutral-200/60 dark:border-neutral-800/80">
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between">
 
-          <div className="flex items-center gap-8">
+          <div className="flex items-center gap-4 xl:gap-8 min-w-0 flex-1">
             <button className="lg:hidden p-1.5 -ml-1.5 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
               <Menu className="w-5 h-5" />
             </button>
 
             <div
-              className="flex items-center gap-2.5 cursor-pointer"
+              className="flex items-center gap-2.5 cursor-pointer shrink-0"
               onClick={() => {
                 setSelectedCategory('All');
                 setSearchQuery('');
@@ -363,19 +369,10 @@ const App: React.FC = () => {
             </div>
 
             {/* Desktop Search */}
-            <div className="hidden md:block relative w-72 xl:w-80">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-neutral-400 dark:text-neutral-500 w-4 h-4" />
-              <input
-                type="text"
-                placeholder="Search projects, students, tech..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:ring-2 focus:ring-gouni-primary/20 focus:border-gouni-primary/40 text-sm transition-all bg-neutral-50/50 dark:bg-neutral-900/60 focus:bg-white dark:focus:bg-neutral-850 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 text-neutral-900 dark:text-neutral-100"
-              />
-            </div>
+            <HeaderSearch value={searchQuery} onChange={handleHeaderSearch} />
 
             {/* Desktop Quick Nav */}
-            <nav className="hidden lg:flex items-center gap-1">
+            <nav className="hidden lg:flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -431,17 +428,17 @@ const App: React.FC = () => {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 pl-3">
              {/* Theme Toggle Button */}
              <ThemeToggle />
 
-             {/* Live GoCoins HUD Pill */}
+             {/* Live GoCoins HUD Pill (wide screens only; the avatar menu shows it otherwise) */}
              {user && (
                <button
                  type="button"
                  onClick={() => openCampaignHub('upload')}
                  title="GoCoins Balance"
-                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 hover:from-amber-100 dark:hover:from-amber-900/50 hover:to-orange-100 border border-amber-200/80 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 transition-all shadow-2xs cursor-pointer"
+                 className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 hover:from-amber-100 dark:hover:from-amber-900/50 hover:to-orange-100 border border-amber-200/80 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 transition-all shadow-2xs cursor-pointer"
                >
                  <Coins className="w-4 h-4 text-amber-500 shrink-0" />
                  <span className="text-xs font-extrabold tabular-nums">
@@ -459,7 +456,7 @@ const App: React.FC = () => {
                  type="button"
                  onClick={() => openCampaignHub('quests')}
                  title="Builder XP & Quests"
-                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/80 hover:bg-blue-100/80 dark:bg-blue-950/40 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-800/80 text-blue-900 dark:text-blue-200 transition-all shadow-2xs cursor-pointer"
+                 className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/80 hover:bg-blue-100/80 dark:bg-blue-950/40 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-800/80 text-blue-900 dark:text-blue-200 transition-all shadow-2xs cursor-pointer"
                >
                  <Sparkles className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                  <span className="text-xs font-extrabold tabular-nums">
@@ -625,7 +622,7 @@ const App: React.FC = () => {
                   type="text"
                   placeholder="Search..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => handleHeaderSearch(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-800/60 focus:bg-white dark:focus:bg-neutral-800 text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
                 />
               </div>
