@@ -315,7 +315,8 @@ const HomePage: React.FC = () => {
   return (
     <div className="flex gap-8">
       {/* Main Content */}
-      <main className="flex-grow min-w-0">
+      {/* Bottom padding below xl so the last cards clear the floating trophy button */}
+      <main className="flex-grow min-w-0 pb-20 xl:pb-0">
         {/* Gacha-Style Season 1 Campaign & Quests Banner */}
         {campaignConfig && (
           <CampaignBanner
@@ -811,6 +812,7 @@ const HomePage: React.FC = () => {
         onClick={() => setShowMobileRightPanel(true)}
         className="xl:hidden fixed bottom-6 right-6 z-40 w-12 h-12 bg-neutral-900 dark:bg-white text-white dark:text-neutral-950 rounded-full shadow-lg flex items-center justify-center hover:bg-neutral-800 dark:hover:bg-neutral-100 transition-colors cursor-pointer"
         title="Leaderboard & Info"
+        aria-label="Show leaderboard and project info"
       >
         <Trophy className="w-5 h-5" />
       </button>

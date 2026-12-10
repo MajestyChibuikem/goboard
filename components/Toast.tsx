@@ -88,8 +88,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      {/* Toast container */}
-      <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-2.5 w-84 max-w-[calc(100vw-2rem)] pointer-events-none">
+      {/* Toast container (raised below xl so it sits above the floating trophy button on Browse) */}
+      <div className="fixed bottom-20 xl:bottom-6 right-6 z-[100] flex flex-col gap-2.5 w-84 max-w-[calc(100vw-2rem)] pointer-events-none">
         <AnimatePresence mode="popLayout">
           {toasts.map(t => (
             <div key={t.id} className="pointer-events-auto">
