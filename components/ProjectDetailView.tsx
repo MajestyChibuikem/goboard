@@ -642,6 +642,38 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         )}
       </div>
 
+      {/* Quick actions for phones and tablets: the sidebar drops to the bottom of the page there */}
+      <div className="lg:hidden -mt-2 mb-8 flex flex-wrap gap-2">
+        <Button
+          onClick={(e) => onVote(e, project.id)}
+          variant="outline"
+          disabled={disabled || !user}
+          aria-pressed={!!voted}
+          className={`flex-1 min-w-[8.5rem] justify-center rounded-xl border-orange-200 dark:border-neutral-700 ${
+            voted ? 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-300 dark:border-orange-800' : 'text-neutral-700 dark:text-neutral-200'
+          }`}
+        >
+          <ChevronUp className={`w-4 h-4 ${voted ? 'text-orange-500' : ''}`} />
+          {voted ? `Upvoted (${project.likes})` : `Upvote (${project.likes})`}
+        </Button>
+        {project.demoUrl && (
+          <a href={project.demoUrl} target="_blank" rel="noreferrer" className="flex-1 min-w-[8.5rem]">
+            <Button variant="primary" className="w-full justify-center rounded-xl">
+              <Monitor className="w-4 h-4" />
+              Live Demo
+            </Button>
+          </a>
+        )}
+        {project.repoUrl && (
+          <a href={project.repoUrl} target="_blank" rel="noreferrer" className="flex-1 min-w-[8.5rem]">
+            <Button variant="outline" className="w-full justify-center rounded-xl">
+              <Github className="w-4 h-4" />
+              Source
+            </Button>
+          </a>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
 
         {/* ── Left: Content ── */}
