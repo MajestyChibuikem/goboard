@@ -44,6 +44,7 @@ import {
 import { useOutletContext, useNavigate, useNavigationType } from 'react-router-dom';
 import { LIT_CLUB_LIVE } from '../shared/featureFlags';
 import { usePageTitle } from '../utils/usePageTitle';
+import { isFreshPageLoad } from '../utils/inAppNavigation';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -180,8 +181,9 @@ const HomePage: React.FC = () => {
   }, []);
 
   // Restore scroll position when returning via back/forward navigation (POP)
+  // (A fresh visit is also reported as POP, so skip it: a new visit starts at the top.)
   useEffect(() => {
-    if (navigationType !== 'POP') return;
+    if (navigationType !== 'POP' || isFreshPageLoad()) return;
 
     const savedYStr = sessionStorage.getItem('goboard_browse_scroll_y');
     if (!savedYStr) return;
