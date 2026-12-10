@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ProjectUpdate, ProjectStatus, GitHubCommitItem } from '../types';
+import { ProjectUpdate, ProjectStatus, GitHubCommitItem, Comment } from '../types';
+import { CommitComments } from './CommitComments';
 import { formatDate } from '../services/utils';
 import { STATUS_CONFIG } from '../constants';
 import { fetchRepoCommitsPage } from '../services/githubService';
@@ -13,6 +14,7 @@ import {
   GitBranch,
   Layers,
   Sparkles,
+  MessageCircle,
 } from 'lucide-react';
 import { useEscapeKey } from '../utils/useEscapeKey';
 
@@ -21,6 +23,11 @@ interface ProjectTimelineProps {
   status: ProjectStatus;
   onAddUpdate?: (update: Omit<ProjectUpdate, 'id' | 'date'>) => void;
   repoUrl?: string;
+  /** Project comments; with onAddComment, each commit gets its own discussion. */
+  comments?: Comment[];
+  onAddComment?: (comment: Comment) => void;
+  onRequireAuth?: () => void;
+  onProfileClick?: (uid: string) => void;
 }
 
 type TimelineFilter = 'all' | 'milestones' | 'commits';
@@ -47,7 +54,13 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
   status,
   onAddUpdate,
   repoUrl,
+  comments = [],
+  onAddComment,
+  onRequireAuth,
+  onProfileClick,
 }) => {
+  const [openCommitSha, setOpenCommitSha] = useState<string | null>(null);
+  const commitCommentCount = (sha: string) => comments.filter(c => c.parentCommit?.sha === sha).length;
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
   useEscapeKey(() => setExpandedImage(null), expandedImage !== null);
   const [showAll, setShowAll] = useState(false);
@@ -394,10 +407,43 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                     </button>
                   )}
 
-                  {/* Timestamp */}
-                  <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    {formatDate(entry.date)}
+                  {/* Timestamp, and the commit's comment toggle */}
+                  <div className="flex items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
+                    <span>{formatDate(entry.date)}</span>
+                    {entry.isGitCommit && entry.sha && onAddComment && (() => {
+                      const count = commitCommentCount(entry.sha);
+                      const open = openCommitSha === entry.sha;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setOpenCommitSha(open ? null : entry.sha!)}
+                          aria-expanded={open}
+                          className={`inline-flex items-center gap-1 font-medium transition-colors cursor-pointer ${
+                            open || count > 0
+                              ? 'text-violet-700 dark:text-violet-300'
+                              : 'hover:text-neutral-800 dark:hover:text-neutral-200'
+                          }`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          {count > 0 ? `${count} comment${count !== 1 ? 's' : ''}` : 'Comment'}
+                        </button>
+                      );
+                    })()}
                   </div>
+
+                  {entry.isGitCommit && entry.sha && onAddComment && openCommitSha === entry.sha && (
+                    <CommitComments
+                      commit={{
+                        sha: entry.sha,
+                        shortSha: entry.shortSha || entry.sha.slice(0, 7),
+                        message: entry.content.split('\n')[0].slice(0, 140),
+                      }}
+                      comments={comments}
+                      onAddComment={onAddComment}
+                      onRequireAuth={onRequireAuth || (() => {})}
+                      onProfileClick={onProfileClick}
+                    />
+                  )}
                 </div>
               </div>
             ))}

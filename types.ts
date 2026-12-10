@@ -22,6 +22,18 @@ export interface Comment {
   authorPhotoURL?: string | null;
   parentUpdateId?: string | null; // null = global comment, else = update ID
   parentCommentId?: string | null; // null = root comment, else = parent comment ID
+  /**
+   * Set when the comment is on a git commit in the Build Journey. Commits are fetched
+   * live from GitHub, so the short SHA and first line are copied here to show the
+   * comment's context even when that commit isn't loaded.
+   */
+  parentCommit?: CommentCommitRef | null;
+}
+
+export interface CommentCommitRef {
+  sha: string;
+  shortSha: string;
+  message: string;
 }
 
 export interface Notification {

@@ -739,7 +739,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           </div>
 
           {/* Build Journey Timeline */}
-          <ProjectTimeline updates={project.updates} status={project.status} repoUrl={project.repoUrl} />
+          <ProjectTimeline
+            updates={project.updates}
+            status={project.status}
+            repoUrl={project.repoUrl}
+            comments={project.comments}
+            onAddComment={handleAddComment}
+            onRequireAuth={onRequireAuth}
+            onProfileClick={onProfileClick}
+          />
 
           {/* Add Update Form */}
           <div className="mb-10">

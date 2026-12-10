@@ -3,12 +3,12 @@ import { Comment, ProjectUpdate } from '../types';
 import { generateAnonymousName, formatDate } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from './Button';
-import { MessageSquare, Send, Lock, Reply } from 'lucide-react';
+import { MessageSquare, Send, Lock, Reply, GitCommit } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { useResolvedUser } from '../contexts/UserCacheContext';
 
 /** Extracted so we can call useResolvedUser (hook) per comment. */
-const CommentItem: React.FC<{
+export const CommentItem: React.FC<{
   comment: Comment;
   depth: number;
   getReplies: (id: string) => Comment[];
@@ -124,7 +124,15 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
     : profile?.displayName || user?.email?.split('@')[0] || 'Student';
 
   // Filter comments by type
-  const globalComments = comments.filter(c => !c.parentUpdateId);
+  const globalComments = comments.filter(c => !c.parentUpdateId && !c.parentCommit);
+  // Comments on git commits, grouped per commit (first comment's copy of the commit info)
+  const commitGroups: { ref: NonNullable<Comment['parentCommit']>; comments: Comment[] }[] = [];
+  comments.forEach(c => {
+    if (!c.parentCommit || c.parentCommentId) return;
+    const group = commitGroups.find(g => g.ref.sha === c.parentCommit!.sha);
+    if (group) group.comments.push(c);
+    else commitGroups.push({ ref: c.parentCommit, comments: [c] });
+  });
   const updateCommentMap: Record<string, Comment[]> = {};
   updates.forEach(update => {
     updateCommentMap[update.id] = comments.filter(c => c.parentUpdateId === update.id);
@@ -143,6 +151,9 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
     }
     if (!newComment.trim()) return;
 
+    // A reply belongs to the same update or commit as the comment it answers
+    const parent = replyingTo ? comments.find(c => c.id === replyingTo) : undefined;
+
     const comment: Comment = {
       id: Date.now().toString(),
       author: displayName,
@@ -150,8 +161,9 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       date: new Date().toISOString(),
       authorUid: user.uid,
       authorPhotoURL: isAnonymous ? null : (profile?.photoURL || null),
-      parentUpdateId: commentMode === 'update' ? selectedUpdateId || null : null,
+      parentUpdateId: parent ? parent.parentUpdateId || null : commentMode === 'update' ? selectedUpdateId || null : null,
       parentCommentId: replyingTo || null,
+      ...(parent?.parentCommit && { parentCommit: parent.parentCommit }),
     };
 
     onAddComment(comment);
@@ -228,6 +240,23 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
             </div>
           );
         })}
+
+        {/* Comments grouped by git commit */}
+        {commitGroups.map(({ ref, comments: commitComments }) => (
+          <div key={ref.sha} className="mb-8 p-4 bg-violet-50/40 dark:bg-violet-950/20 rounded-xl border border-violet-100 dark:border-violet-900/40">
+            <div className="mb-4">
+              <p className="flex items-center gap-1.5 text-[12px] font-semibold text-violet-700 dark:text-violet-300 uppercase tracking-wider mb-1">
+                <GitCommit className="w-3.5 h-3.5" /> Commit <span className="font-mono normal-case">#{ref.shortSha}</span>
+              </p>
+              <p className="text-[13px] text-neutral-600 dark:text-neutral-300 line-clamp-2">{ref.message}</p>
+            </div>
+            <div className="space-y-0">
+              {commitComments.map(comment => (
+                <CommentItem key={comment.id} comment={comment} depth={0} getReplies={getReplies} onProfileClick={onProfileClick} onReply={handleReply} formatDate={formatDate} />
+              ))}
+            </div>
+          </div>
+        ))}
 
         {comments.length === 0 && (
           <p className="text-sm text-neutral-400 dark:text-neutral-500 py-6 text-center">No comments yet. Be the first to share your thoughts.</p>

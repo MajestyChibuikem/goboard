@@ -671,6 +671,11 @@ export async function addComment(projectId: string, comment: Comment) {
     comment.parentCommentId = null;
   }
 
+  // Firestore rejects undefined; only keep the commit reference when there is one
+  if (!comment.parentCommit) {
+    delete comment.parentCommit;
+  }
+
   const project = snap.data();
   const current = snap.data().comments || [];
   await updateDoc(projectRef, {
@@ -688,7 +693,9 @@ export async function addComment(projectId: string, comment: Comment) {
       projectTitle: project.title,
       commentId: comment.id,
       ...(comment.parentUpdateId && { parentUpdateId: comment.parentUpdateId }),
-      message: `${comment.author} commented on your project`,
+      message: comment.parentCommit
+        ? `${comment.author} commented on commit ${comment.parentCommit.shortSha}`
+        : `${comment.author} commented on your project`,
       previewText: comment.content.substring(0, 100),
       viewedAt: null,
       link: {
