@@ -10,6 +10,7 @@ import { CampaignHubTab } from './components/CampaignBanner';
 import { CampaignHubModal } from './components/CampaignHubModal';
 import { BadgeEarnedPopup } from './components/BadgeEarnedPopup';
 import { preloadPages } from './pageLoaders';
+import { LIT_CLUB_LIVE } from './featureFlags';
 import { pickActiveCampaign, type Campaign } from './shared/campaigns';
 import { useNow } from './components/CampaignCountdown';
 import { Button } from './components/Button';
@@ -56,7 +57,7 @@ const App: React.FC = () => {
   // Fetch the pages people open from the feed while the browser is idle, so the
   // first click on a project, writing or profile opens straight away.
   useEffect(() => {
-    const run = () => preloadPages('project', 'writing', 'publicProfile', 'home');
+    const run = () => preloadPages('project', LIT_CLUB_LIVE ? 'writing' : 'litClubSoon', 'publicProfile', 'home');
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) {
       w.requestIdleCallback(run, { timeout: 4000 });
@@ -394,13 +395,14 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/lit-club')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   currentPage === 'lit-club'
                     ? 'text-neutral-900 dark:text-white bg-neutral-100 dark:bg-neutral-850 font-bold'
                     : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
                 }`}
               >
                 Lit Club
+                {!LIT_CLUB_LIVE && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Soon</span>}
               </button>
               <button
                 type="button"
@@ -653,6 +655,7 @@ const App: React.FC = () => {
                   }`}
                 >
                   <BookOpen className="w-4 h-4" /> Lit Club
+                  {!LIT_CLUB_LIVE && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Soon</span>}
                 </button>
                 <button
                   onClick={() => { navigate('/docs'); setIsMobileMenuOpen(false); }}

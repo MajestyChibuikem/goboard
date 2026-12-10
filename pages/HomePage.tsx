@@ -42,6 +42,7 @@ import {
   Github,
 } from 'lucide-react';
 import { useOutletContext, useNavigate, useNavigationType } from 'react-router-dom';
+import { LIT_CLUB_LIVE } from '../featureFlags';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -538,6 +539,7 @@ const HomePage: React.FC = () => {
             >
               <BookOpen className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
               <span className="hidden sm:inline">Lit Club</span>
+              {!LIT_CLUB_LIVE && <span className="hidden sm:inline rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Soon</span>}
             </button>
 
             {/* Docs quick jump */}
