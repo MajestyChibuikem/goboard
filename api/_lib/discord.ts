@@ -20,9 +20,20 @@ export type DiscordEvent =
   | { kind: 'badges_earned'; badges: string[]; student: string; handle?: string | null }
   | { kind: 'campaign'; phase: 'open' | 'judging' | 'closed'; title: string; tagline?: string; closesAt?: string | null }
   | { kind: 'project_update'; title: string; slug?: string | null; projectId: string; milestone?: string | null; content: string; imageUrl?: string | null }
-  | { kind: 'project_status'; title: string; slug?: string | null; projectId: string; statusLabel: string };
+  | { kind: 'project_status'; title: string; slug?: string | null; projectId: string; statusLabel: string }
+  | {
+      kind: 'project_comment';
+      title: string;
+      slug?: string | null;
+      projectId: string;
+      /** As shown on GoBoard (an anonymous comment keeps its generated name). */
+      author: string;
+      content: string;
+      /** What it's on: a reply, an update, a commit, or the project itself. */
+      context?: string | null;
+    };
 
-const COLORS = { project: 0x10b981, quest: 0x3b82f6, badge: 0xf59e0b, campaign: 0x8b5cf6, update: 0x0ea5e9 };
+const COLORS = { project: 0x10b981, quest: 0x3b82f6, badge: 0xf59e0b, campaign: 0x8b5cf6, update: 0x0ea5e9, comment: 0x64748b };
 
 const projectUrl = (projectId: string, slug?: string | null) =>
   `${SITE_URL}/project/${encodeURIComponent(slug || projectId)}`;
@@ -104,6 +115,15 @@ export function buildDiscordMessage(event: DiscordEvent): Record<string, unknown
       if (event.imageUrl && /^https:\/\//.test(event.imageUrl)) embed.image = { url: event.imageUrl };
       break;
     }
+    case 'project_comment':
+      embed = {
+        // No profile link: anonymous comments must stay anonymous
+        title: `💬 ${escapeDiscord(event.author, 80)}${event.context ? ` ${escapeDiscord(event.context, 120)}` : ' commented'}`,
+        url: projectUrl(event.projectId, event.slug),
+        description: escapeDiscord(event.content, 600),
+        color: COLORS.comment,
+      };
+      break;
     case 'project_status':
       embed = {
         title: `🚦 ${escapeDiscord(event.title, 120)} moved to ${escapeDiscord(event.statusLabel, 40)}`,
@@ -156,7 +176,7 @@ export async function postToDiscord(event: DiscordEvent): Promise<void> {
 
 // ─── Project threads in the forum channel ───
 
-type ProjectThreadEvent = Extract<DiscordEvent, { kind: 'project_approved' | 'project_update' | 'project_status' }>;
+type ProjectThreadEvent = Extract<DiscordEvent, { kind: 'project_approved' | 'project_update' | 'project_status' | 'project_comment' }>;
 
 /** Forum post titles max out at 100 characters. */
 export function projectThreadName(title: string): string {
