@@ -78,7 +78,6 @@ export function injectPage(indexHtml: string, page: RenderedPage): string {
     // crossorigin="anonymous" matches the app's own fetch(), so it reuses the response.
     ...(page.preloadFetches?.length
       ? [
-          `<link rel="preconnect" href="${escapeHtml(new URL(page.preloadFetches[0]).origin)}" crossorigin="anonymous" />`,
           ...page.preloadFetches.map((url) => `<link rel="preload" as="fetch" crossorigin="anonymous" href="${escapeHtml(url)}" />`),
         ]
       : []),

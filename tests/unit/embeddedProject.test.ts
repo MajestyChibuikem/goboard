@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { injectPage, APP_DATA_ID } from '../../api/_lib/renderShell';
 import { buildPage, plainData } from '../../api/render';
 
@@ -21,6 +21,9 @@ function fakeDb(project: any) {
 }
 
 describe('project page data', () => {
+  beforeEach(() => vi.stubEnv('GITHUB_TOKEN', 'test-token'));
+  afterEach(() => vi.unstubAllEnvs());
+
   const project = {
     slug: 'script-runner',
     title: 'Script </script><script>alert(1)</script> Runner',
@@ -35,9 +38,15 @@ describe('project page data', () => {
     const page = (await buildPage(fakeDb(project), 'https://goboard.test', 'project', 'script-runner'))!;
     expect(page.appData).toMatchObject({ kind: 'project', id: 'p1', data: { slug: 'script-runner', datePosted: '2026-12-01T10:00:00.000Z' } });
     expect(page.preloadFetches).toEqual([
-      'https://api.github.com/repos/ada/runner/commits?per_page=30&page=1',
-      'https://api.github.com/repos/ada/runner/pulls?state=all&sort=created&direction=desc&per_page=10',
+      '/api/github?path=%2Frepos%2Fada%2Frunner%2Fcommits%3Fper_page%3D30%26page%3D1',
+      '/api/github?path=%2Frepos%2Fada%2Frunner%2Fpulls%3Fstate%3Dall%26sort%3Dcreated%26direction%3Ddesc%26per_page%3D10',
     ]);
+  });
+
+  it('preloads nothing when the site has no GitHub key', async () => {
+    vi.stubEnv('GITHUB_TOKEN', '');
+    const page = (await buildPage(fakeDb(project), 'https://goboard.test', 'project', 'script-runner'))!;
+    expect(page.preloadFetches).toBeUndefined();
   });
 
   it('never sends unapproved or suspended projects', async () => {
@@ -51,8 +60,7 @@ describe('project page data', () => {
     const block = html.match(new RegExp(`<script type="application/json" id="${APP_DATA_ID}">([\\s\\S]*?)</script>`))!;
     expect(JSON.parse(block[1]).data.title).toBe(project.title);
     expect(html).not.toContain('<script>alert(1)</script>');
-    expect(html).toContain('<link rel="preconnect" href="https://api.github.com" crossorigin="anonymous" />');
-    expect(html).toContain('<link rel="preload" as="fetch" crossorigin="anonymous" href="https://api.github.com/repos/ada/runner/commits?per_page=30&amp;page=1" />');
+    expect(html).toContain('<link rel="preload" as="fetch" crossorigin="anonymous" href="/api/github?path=%2Frepos%2Fada%2Frunner%2Fcommits%3Fper_page%3D30%26page%3D1" />');
   });
 
   it('converts Timestamps anywhere in the data', () => {
