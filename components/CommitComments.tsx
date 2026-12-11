@@ -4,6 +4,8 @@ import { Comment, CommentCommitRef } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDate } from '../services/utils';
 import { CommentItem } from './CommentSection';
+import { MentionTextarea } from './MentionTextarea';
+import { Mention, keepMentionsInText } from '../utils/mentions';
 
 interface CommitCommentsProps {
   commit: CommentCommitRef;
@@ -25,6 +27,7 @@ export const CommitComments: React.FC<CommitCommentsProps> = ({
   const { user, profile } = useAuth();
   const [text, setText] = useState('');
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [mentions, setMentions] = useState<Mention[]>([]);
 
   const roots = comments.filter(c => c.parentCommit?.sha === commit.sha && !c.parentCommentId);
   const getReplies = (id: string) => comments.filter(c => c.parentCommentId === id);
@@ -47,8 +50,10 @@ export const CommitComments: React.FC<CommitCommentsProps> = ({
       parentUpdateId: null,
       parentCommentId: replyingTo,
       parentCommit: commit,
+      ...(keepMentionsInText(content, mentions).length && { mentions: keepMentionsInText(content, mentions) }),
     });
     setText('');
+    setMentions([]);
     setReplyingTo(null);
   };
 
@@ -81,16 +86,19 @@ export const CommitComments: React.FC<CommitCommentsProps> = ({
             </p>
           )}
           <div className="flex items-end gap-2">
-            <textarea
+            <MentionTextarea
               value={text}
-              onChange={e => setText(e.target.value)}
+              onChange={setText}
+              mentions={mentions}
+              onMentionsChange={setMentions}
+              excludeUid={user.uid}
               onKeyDown={e => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e);
               }}
               rows={2}
               aria-label={`Comment on commit ${commit.shortSha}`}
-              placeholder={roots.length ? 'Add to the discussion…' : 'Ask about this commit or give feedback…'}
-              className="flex-grow p-2.5 border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 rounded-lg text-[13px] resize-none outline-none focus:ring-2 focus:ring-gouni-primary/20 focus:border-gouni-primary/40 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
+              placeholder={roots.length ? 'Add to the discussion…' : 'Ask about this commit or give feedback… Type @ to tag someone.'}
+              className="w-full block p-2.5 border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 rounded-lg text-[13px] resize-none outline-none focus:ring-2 focus:ring-gouni-primary/20 focus:border-gouni-primary/40 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
             />
             <button
               type="submit"

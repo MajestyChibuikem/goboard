@@ -61,6 +61,7 @@ import {
   CampaignSubmission,
 } from '../types';
 import { generateSlug, cleanOldFirebaseUrl, getRank } from './utils';
+import { keepMentionsInText, nameSearchPrefixes } from '../utils/mentions';
 import { fetchGitHubRepoMetadata, parseGitHubRepoUrl } from './githubService';
 
 // ─── Collection refs ───
@@ -675,6 +676,8 @@ export async function addComment(projectId: string, comment: Comment) {
   if (!comment.parentCommit) {
     delete comment.parentCommit;
   }
+  normalizeCommentMentions(comment);
+  const notified = new Set<string>();
 
   const project = snap.data();
   const current = snap.data().comments || [];
@@ -684,6 +687,7 @@ export async function addComment(projectId: string, comment: Comment) {
 
   // Create notification for project author if this is a root comment (not a reply)
   if (!comment.parentCommentId && comment.authorUid && project.authorUid && comment.authorUid !== project.authorUid) {
+    notified.add(project.authorUid);
     await createNotification({
       type: 'comment',
       userId: project.authorUid,
@@ -709,6 +713,7 @@ export async function addComment(projectId: string, comment: Comment) {
   if (comment.parentCommentId && comment.authorUid) {
     const parentComment = current.find((c: Comment) => c.id === comment.parentCommentId);
     if (parentComment && parentComment.authorUid && parentComment.authorUid !== comment.authorUid) {
+      notified.add(parentComment.authorUid);
       await createNotification({
         type: 'reply',
         userId: parentComment.authorUid,
@@ -729,29 +734,12 @@ export async function addComment(projectId: string, comment: Comment) {
     }
   }
 
-  // Parse mentions and create notifications for tagged users
-  const mentions = parseMentions(comment.content);
-  for (const mention of mentions) {
-    const mentionedUser = await findUserByDisplayName(mention);
-    if (mentionedUser && mentionedUser.uid && mentionedUser.uid !== comment.authorUid) {
-      await createNotification({
-        type: 'mention',
-        userId: mentionedUser.uid,
-        triggerUid: comment.authorUid || 'unknown',
-        triggerDisplayName: comment.author,
-        projectId,
-        projectTitle: project.title,
-        commentId: comment.id,
-        message: `${comment.author} mentioned you in a comment`,
-        previewText: comment.content.substring(0, 100),
-        viewedAt: null,
-        link: {
-          type: 'project',
-          id: projectId,
-        },
-      });
-    }
-  }
+  // Tell everyone tagged with @ (skipping anyone already notified above)
+  await notifyCommentMentions(comment, notified, {
+    projectId,
+    projectTitle: project.title,
+    link: { type: 'project', id: projectId },
+  });
 }
 
 // ─── Project Updates (Build Journey) ───
@@ -1220,6 +1208,71 @@ export function subscribeToUserNotifications(
     })) as Notification[];
     callback(notifications);
   });
+}
+
+/** Keeps only tags still in the text; drops the field when there are none (Firestore rejects undefined). */
+function normalizeCommentMentions(comment: Comment) {
+  const kept = keepMentionsInText(comment.content || '', comment.mentions || []);
+  if (kept.length) comment.mentions = kept;
+  else delete comment.mentions;
+}
+
+/**
+ * Notifies people tagged in a comment. Tags picked from the suggestion list carry a uid;
+ * an "@Name" typed by hand still falls back to a display-name lookup, as before.
+ * Skips the comment's author and anyone in `notified` (e.g. already told about a reply).
+ */
+async function notifyCommentMentions(
+  comment: Comment,
+  notified: Set<string>,
+  target: { projectId: string; projectTitle: string; link: NonNullable<Notification['link']> }
+) {
+  const uids: string[] = (comment.mentions || []).map(m => m.uid);
+  const taggedNames = (comment.mentions || []).map(m => m.name);
+  for (const name of parseMentions(comment.content)) {
+    if (taggedNames.some(t => t.startsWith(name) || name.startsWith(t))) continue;
+    const found = await findUserByDisplayName(name);
+    if (found?.uid) uids.push(found.uid);
+  }
+  for (const uid of uids) {
+    if (!uid || uid === comment.authorUid || notified.has(uid)) continue;
+    notified.add(uid);
+    await createNotification({
+      type: 'mention',
+      userId: uid,
+      triggerUid: comment.authorUid || 'unknown',
+      triggerDisplayName: comment.author,
+      projectId: target.projectId,
+      projectTitle: target.projectTitle,
+      commentId: comment.id,
+      message: `${comment.author} mentioned you in a comment`,
+      previewText: comment.content.substring(0, 100),
+      viewedAt: null,
+      link: target.link,
+    });
+  }
+}
+
+/** People whose display name starts with `query`, for the @ suggestion list. */
+export async function searchUsersByName(
+  query_: string,
+  max = 6
+): Promise<{ uid: string; displayName: string; photoURL: string | null; handle?: string | null }[]> {
+  const usersRef = collection(db, 'users');
+  const found = new Map<string, { uid: string; displayName: string; photoURL: string | null; handle?: string | null }>();
+  await Promise.all(
+    nameSearchPrefixes(query_).map(async prefix => {
+      const q = query(usersRef, where('displayName', '>=', prefix), where('displayName', '<', prefix + '\uf8ff'), limit(max));
+      const snap = await getDocs(q);
+      snap.docs.forEach(d => {
+        const data = d.data();
+        if (data.displayName && !found.has(d.id)) {
+          found.set(d.id, { uid: d.id, displayName: data.displayName, photoURL: data.photoURL || null, handle: data.handle || null });
+        }
+      });
+    })
+  );
+  return [...found.values()].sort((a, b) => a.displayName.localeCompare(b.displayName)).slice(0, max);
 }
 
 export function parseMentions(text: string): string[] {
@@ -1708,12 +1761,15 @@ export async function addWritingComment(writingId: string, comment: Comment) {
   if (!snap.exists()) return;
 
   if (!comment.parentCommentId) comment.parentCommentId = null;
+  normalizeCommentMentions(comment);
+  const notified = new Set<string>();
 
   const writing = snap.data();
   const current = writing.comments || [];
   await updateDoc(writingRef, { comments: arrayUnion(comment) });
 
   if (!comment.parentCommentId && comment.authorUid && writing.authorUid && comment.authorUid !== writing.authorUid) {
+    notified.add(writing.authorUid);
     await createNotification({
       type: 'comment',
       userId: writing.authorUid,
@@ -1732,6 +1788,7 @@ export async function addWritingComment(writingId: string, comment: Comment) {
   if (comment.parentCommentId && comment.authorUid) {
     const parentComment = current.find((c: Comment) => c.id === comment.parentCommentId);
     if (parentComment && parentComment.authorUid && parentComment.authorUid !== comment.authorUid) {
+      notified.add(parentComment.authorUid);
       await createNotification({
         type: 'reply',
         userId: parentComment.authorUid,
@@ -1749,25 +1806,11 @@ export async function addWritingComment(writingId: string, comment: Comment) {
     }
   }
 
-  const mentions = parseMentions(comment.content);
-  for (const mention of mentions) {
-    const mentionedUser = await findUserByDisplayName(mention);
-    if (mentionedUser && mentionedUser.uid && mentionedUser.uid !== comment.authorUid) {
-      await createNotification({
-        type: 'mention',
-        userId: mentionedUser.uid,
-        triggerUid: comment.authorUid || 'unknown',
-        triggerDisplayName: comment.author,
-        projectId: writingId,
-        projectTitle: writing.title,
-        commentId: comment.id,
-        message: `${comment.author} mentioned you in a comment`,
-        previewText: comment.content.substring(0, 100),
-        viewedAt: null,
-        link: { type: 'writing', id: writingId },
-      });
-    }
-  }
+  await notifyCommentMentions(comment, notified, {
+    projectId: writingId,
+    projectTitle: writing.title,
+    link: { type: 'writing', id: writingId },
+  });
 }
 
 // ─── Season 1 Campaign & Economy ───

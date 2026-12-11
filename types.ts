@@ -28,6 +28,8 @@ export interface Comment {
    * comment's context even when that commit isn't loaded.
    */
   parentCommit?: CommentCommitRef | null;
+  /** People tagged with @ from the suggestion list; their "@Name" is in `content`. */
+  mentions?: { uid: string; name: string }[];
 }
 
 export interface CommentCommitRef {
