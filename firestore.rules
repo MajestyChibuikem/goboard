@@ -122,6 +122,11 @@ rules_version = '2';
 //   - addedAt: timestamp
 //   - projectId: string (same as the doc id; older favourites get it added on next sign-in)
 //
+// Collection: /discordThreads/{projectId}  (server-only: no client rules)
+// Each project's thread in the Discord projects forum, and what was already posted there.
+//   - threadId: string, title: string, createdAt: string
+//   - postedUpdateIds: list of strings, lastStatus: string
+//
 // Collection: /examPapers/{paperId}
 // Fields:
 //   - courseCode: string

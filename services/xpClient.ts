@@ -22,11 +22,15 @@ export type XpEventType =
   | 'GITHUB_SYNC'
   | 'ONBOARDING_COMPLETED'
   | 'ONBOARDING_SKIPPED'
-  | 'RECONCILE_XP';
+  | 'RECONCILE_XP'
+  // No XP: shares the update / new stage in the project's Discord forum thread
+  | 'PROJECT_UPDATE_POSTED'
+  | 'PROJECT_STATUS_CHANGED';
 
 export interface XpEventPayload {
   type: XpEventType;
   projectId?: string;
+  updateId?: string;
   writingId?: string;
   targetType?: 'project' | 'writing';
   targetId?: string;

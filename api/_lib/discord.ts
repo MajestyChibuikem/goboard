@@ -4,6 +4,11 @@
 // Discord gives you one). Without it every call is a no-op. Optionally set
 // DISCORD_ANNOUNCEMENTS_WEBHOOK_URL to send campaign news to a separate channel.
 //
+// DISCORD_PROJECT_SUBMISSIONS is the webhook of a *forum* channel. When it's set, each
+// project gets its own forum post (thread): the approval opens it, and the project's
+// updates and stage changes are posted into it, so people can follow a project there.
+// Thread ids live in Firestore `discordThreads/{projectId}` (server-only).
+//
 // Posting never throws and never takes longer than a few seconds, so it can't break
 // the XP event, quest check or admin action that triggered it.
 
@@ -13,9 +18,14 @@ export type DiscordEvent =
   | { kind: 'project_approved'; title: string; slug?: string | null; projectId: string; author: string; authorHandle?: string | null; description?: string }
   | { kind: 'quest_completed'; questTitle: string; xp: number; student: string; handle?: string | null }
   | { kind: 'badges_earned'; badges: string[]; student: string; handle?: string | null }
-  | { kind: 'campaign'; phase: 'open' | 'judging' | 'closed'; title: string; tagline?: string; closesAt?: string | null };
+  | { kind: 'campaign'; phase: 'open' | 'judging' | 'closed'; title: string; tagline?: string; closesAt?: string | null }
+  | { kind: 'project_update'; title: string; slug?: string | null; projectId: string; milestone?: string | null; content: string; imageUrl?: string | null }
+  | { kind: 'project_status'; title: string; slug?: string | null; projectId: string; statusLabel: string };
 
-const COLORS = { project: 0x10b981, quest: 0x3b82f6, badge: 0xf59e0b, campaign: 0x8b5cf6 };
+const COLORS = { project: 0x10b981, quest: 0x3b82f6, badge: 0xf59e0b, campaign: 0x8b5cf6, update: 0x0ea5e9 };
+
+const projectUrl = (projectId: string, slug?: string | null) =>
+  `${SITE_URL}/project/${encodeURIComponent(slug || projectId)}`;
 
 /** Stops names and titles from being read as Discord formatting or mentions. */
 export function escapeDiscord(text: string, max = 200): string {
@@ -39,7 +49,7 @@ export function buildDiscordMessage(event: DiscordEvent): Record<string, unknown
   let embed: Record<string, unknown>;
   switch (event.kind) {
     case 'project_approved': {
-      const url = `${SITE_URL}/project/${encodeURIComponent(event.slug || event.projectId)}`;
+      const url = projectUrl(event.projectId, event.slug);
       embed = {
         title: `🚀 New project: ${escapeDiscord(event.title, 120)}`,
         url,
@@ -84,6 +94,23 @@ export function buildDiscordMessage(event: DiscordEvent): Record<string, unknown
       embed = { title: heading, description: lines.filter(Boolean).join('\n\n'), url: SITE_URL, color: COLORS.campaign };
       break;
     }
+    case 'project_update': {
+      embed = {
+        title: event.milestone ? `🏁 Milestone: ${escapeDiscord(event.milestone, 120)}` : '📝 New update',
+        url: projectUrl(event.projectId, event.slug),
+        description: escapeDiscord(event.content, 600),
+        color: COLORS.update,
+      };
+      if (event.imageUrl && /^https:\/\//.test(event.imageUrl)) embed.image = { url: event.imageUrl };
+      break;
+    }
+    case 'project_status':
+      embed = {
+        title: `🚦 ${escapeDiscord(event.title, 120)} moved to ${escapeDiscord(event.statusLabel, 40)}`,
+        url: projectUrl(event.projectId, event.slug),
+        color: COLORS.project,
+      };
+      break;
   }
   return {
     username: 'GoBoard',
@@ -124,5 +151,81 @@ export async function postToDiscord(event: DiscordEvent): Promise<void> {
     if (!res.ok) console.warn('[discord] webhook answered', res.status);
   } catch (err: any) {
     console.warn('[discord] post failed:', err?.message || err);
+  }
+}
+
+// ─── Project threads in the forum channel ───
+
+type ProjectThreadEvent = Extract<DiscordEvent, { kind: 'project_approved' | 'project_update' | 'project_status' }>;
+
+/** Forum post titles max out at 100 characters. */
+export function projectThreadName(title: string): string {
+  const clean = String(title || 'Untitled project').replace(/\s+/g, ' ').trim() || 'Untitled project';
+  return clean.length > 100 ? `${clean.slice(0, 99)}…` : clean;
+}
+
+/** Minimal Firestore surface used here, so tests can pass a fake. */
+interface ThreadStore {
+  collection(name: string): { doc(id: string): { get(): Promise<{ exists: boolean; data(): any }>; set(data: any, opts?: any): Promise<unknown> } };
+}
+
+/**
+ * Posts into the project's forum thread, creating the thread on first use (for an
+ * approval, or for older projects the first time they post an update). Returns false
+ * when the forum webhook isn't set, so callers can fall back to the general channel.
+ * Never throws.
+ */
+export async function postToProjectThread(
+  db: ThreadStore,
+  event: ProjectThreadEvent,
+  intro?: DiscordEvent
+): Promise<boolean> {
+  const base = process.env.DISCORD_PROJECT_SUBMISSIONS;
+  if (!isDiscordWebhookUrl(base)) return false;
+  try {
+    const ref = db.collection('discordThreads').doc(event.projectId);
+    const snap = await ref.get();
+    const threadId: string | undefined = snap.exists ? snap.data()?.threadId : undefined;
+    const message = buildDiscordMessage(event);
+
+    if (threadId) {
+      const res = await fetch(`${base}?wait=true&thread_id=${encodeURIComponent(threadId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(message),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) return true;
+      // 404: the thread was deleted in Discord; start a new one below
+      if (res.status !== 404) {
+        console.warn('[discord] thread post answered', res.status);
+        return true;
+      }
+    }
+
+    // New thread: an intro (the project card) first when this isn't the approval itself
+    const embeds = [
+      ...(intro ? ((buildDiscordMessage(intro).embeds as unknown[]) || []) : []),
+      ...((message.embeds as unknown[]) || []),
+    ];
+    const res = await fetch(`${base}?wait=true`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...message, embeds, thread_name: projectThreadName(event.title) }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) {
+      console.warn('[discord] forum post answered', res.status);
+      return true;
+    }
+    const posted = await res.json().catch(() => null);
+    // In a forum, the starter message's channel is the new thread
+    if (posted?.channel_id) {
+      await ref.set({ threadId: String(posted.channel_id), title: event.title, createdAt: new Date().toISOString() }, { merge: true });
+    }
+    return true;
+  } catch (err: any) {
+    console.warn('[discord] forum post failed:', err?.message || err);
+    return true;
   }
 }

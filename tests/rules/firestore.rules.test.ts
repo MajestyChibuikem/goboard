@@ -617,3 +617,10 @@ describe('favourites (also the project watcher list)', () => {
     await assertFails(setDoc(doc(as(BOB), 'users', ALICE, 'notifications', 'n2'), { ...note, triggerUid: 'carol' }));
   });
 });
+
+describe('Discord thread records', () => {
+  it('are server-only', async () => {
+    await assertFails(getDoc(doc(as(ALICE), 'discordThreads', 'p1')));
+    await assertFails(setDoc(doc(as(ALICE), 'discordThreads', 'p1'), { threadId: 'x' }));
+  });
+});
