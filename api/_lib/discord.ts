@@ -169,19 +169,36 @@ interface ThreadStore {
   collection(name: string): { doc(id: string): { get(): Promise<{ exists: boolean; data(): any }>; set(data: any, opts?: any): Promise<unknown> } };
 }
 
+/** What happened to a forum post; logged, and returned to the client for debugging. */
+export type ThreadPostOutcome =
+  | 'no-forum-webhook'
+  | 'posted-in-thread'
+  | 'created-thread'
+  | `discord-rejected-${number}`
+  | 'failed';
+
+async function discordError(res: { status: number; text?: () => Promise<string> }): Promise<string> {
+  const body = res.text ? await res.text().catch(() => '') : '';
+  return `${res.status} ${body.slice(0, 300)}`.trim();
+}
+
 /**
  * Posts into the project's forum thread, creating the thread on first use (for an
- * approval, or for older projects the first time they post an update). Returns false
- * when the forum webhook isn't set, so callers can fall back to the general channel.
- * Never throws.
+ * approval, or for older projects the first time they post an update). Returns
+ * 'no-forum-webhook' when DISCORD_PROJECT_SUBMISSIONS isn't a usable webhook URL, so
+ * callers can fall back to the general channel. Never throws; logs every outcome.
  */
 export async function postToProjectThread(
   db: ThreadStore,
   event: ProjectThreadEvent,
   intro?: DiscordEvent
-): Promise<boolean> {
-  const base = process.env.DISCORD_PROJECT_SUBMISSIONS;
-  if (!isDiscordWebhookUrl(base)) return false;
+): Promise<ThreadPostOutcome> {
+  const base = process.env.DISCORD_PROJECT_SUBMISSIONS?.trim();
+  const tag = `[discord-thread] ${event.kind} project=${event.projectId}:`;
+  if (!isDiscordWebhookUrl(base)) {
+    console.warn(tag, base ? 'DISCORD_PROJECT_SUBMISSIONS is not a Discord webhook URL' : 'DISCORD_PROJECT_SUBMISSIONS is not set');
+    return 'no-forum-webhook';
+  }
   try {
     const ref = db.collection('discordThreads').doc(event.projectId);
     const snap = await ref.get();
@@ -195,12 +212,16 @@ export async function postToProjectThread(
         body: JSON.stringify(message),
         signal: AbortSignal.timeout(4000),
       });
-      if (res.ok) return true;
+      if (res.ok) {
+        console.log(tag, 'posted in thread', threadId);
+        return 'posted-in-thread';
+      }
       // 404: the thread was deleted in Discord; start a new one below
       if (res.status !== 404) {
-        console.warn('[discord] thread post answered', res.status);
-        return true;
+        console.warn(tag, 'Discord rejected the thread post:', await discordError(res));
+        return `discord-rejected-${res.status}`;
       }
+      console.warn(tag, 'thread', threadId, 'no longer exists; starting a new one');
     }
 
     // New thread: an intro (the project card) first when this isn't the approval itself
@@ -215,17 +236,19 @@ export async function postToProjectThread(
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) {
-      console.warn('[discord] forum post answered', res.status);
-      return true;
+      // e.g. 400 "A tag is required" (forum requires tags) or a text channel's webhook
+      console.warn(tag, 'Discord rejected the new forum post:', await discordError(res));
+      return `discord-rejected-${res.status}`;
     }
     const posted = await res.json().catch(() => null);
     // In a forum, the starter message's channel is the new thread
     if (posted?.channel_id) {
       await ref.set({ threadId: String(posted.channel_id), title: event.title, createdAt: new Date().toISOString() }, { merge: true });
     }
-    return true;
+    console.log(tag, 'created thread', posted?.channel_id || '(no id returned)');
+    return 'created-thread';
   } catch (err: any) {
-    console.warn('[discord] forum post failed:', err?.message || err);
-    return true;
+    console.warn(tag, 'failed:', err?.message || err);
+    return 'failed';
   }
 }
