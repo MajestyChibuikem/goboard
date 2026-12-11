@@ -35,6 +35,7 @@ import {
   getCountFromServer,
   type QueryDocumentSnapshot,
   type DocumentData,
+  type DocumentReference,
 } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db, auth } from './firebase';
@@ -487,34 +488,33 @@ export async function deleteProject(projectId: string, userId: string) {
   await batch.commit();
 }
 
+/** Firestore batches cap at 500 operations; commit each chunk and await it. */
+async function deleteInBatches(refs: DocumentReference[]): Promise<number> {
+  let deleted = 0;
+  for (let i = 0; i < refs.length; i += 500) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + 500)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+    deleted += Math.min(500, refs.length - i);
+  }
+  return deleted;
+}
+
 export async function resetDatabase() {
-  console.warn('⚠️  RESETTING DATABASE: Deleting all projects, votes, and comments...');
+  console.warn('⚠️  RESETTING DATABASE: Deleting all projects and votes...');
 
-  // Delete all projects
-  const projectsSnap = await getDocs(projectsCol);
-  let batch = writeBatch(db);
-  projectsSnap.docs.forEach((doc, idx) => {
-    if (idx > 0 && idx % 500 === 0) {
-      batch.commit();
-      batch = writeBatch(db);
-    }
-    batch.delete(doc.ref);
-  });
-  await batch.commit();
+  // Collect everything first so partial failure surfaces before the first delete.
+  const [projectsSnap, votesSnap] = await Promise.all([
+    getDocs(projectsCol),
+    getDocs(votesCol),
+  ]);
 
-  // Delete all votes
-  const votesSnap = await getDocs(votesCol);
-  batch = writeBatch(db);
-  votesSnap.docs.forEach((doc, idx) => {
-    if (idx > 0 && idx % 500 === 0) {
-      batch.commit();
-      batch = writeBatch(db);
-    }
-    batch.delete(doc.ref);
-  });
-  await batch.commit();
+  const deletedProjects = await deleteInBatches(projectsSnap.docs.map((d) => d.ref));
+  const deletedVotes = await deleteInBatches(votesSnap.docs.map((d) => d.ref));
 
-  console.log('✓ Database reset complete. Users collection preserved.');
+  console.log(`✓ Database reset complete. Deleted ${deletedProjects} projects and ${deletedVotes} votes. Users collection preserved.`);
 }
 
 // ─── Voting ───
