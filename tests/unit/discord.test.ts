@@ -115,7 +115,7 @@ describe('project forum threads', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('DISCORD_PROJECT_SUBMISSIONS', '');
-    expect(await postToProjectThread(fakeDb(), update)).toBe(false);
+    expect(await postToProjectThread(fakeDb(), update)).toBe('no-forum-webhook');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -124,7 +124,7 @@ describe('project forum threads', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('DISCORD_PROJECT_SUBMISSIONS', FORUM);
     const db = fakeDb();
-    expect(await postToProjectThread(db, update, intro)).toBe(true);
+    expect(await postToProjectThread(db, update, intro)).toBe('created-thread');
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${FORUM}?wait=true`);
     const body = JSON.parse(init.body);
@@ -157,9 +157,25 @@ describe('project forum threads', () => {
     expect(db.store.p1.threadId).toBe('t2');
   });
 
+  it("reports Discord's rejection, e.g. a forum that requires tags", async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400, text: async () => '{"message":"A tag is required"}' }));
+    vi.stubEnv('DISCORD_PROJECT_SUBMISSIONS', FORUM);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await postToProjectThread(fakeDb(), update)).toBe('discord-rejected-400');
+    expect(String(warn.mock.calls[0])).toContain('A tag is required');
+    warn.mockRestore();
+  });
+
+  it('accepts the webhook URL with stray spaces around it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ channel_id: 't' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('DISCORD_PROJECT_SUBMISSIONS', `  ${FORUM}\n`);
+    expect(await postToProjectThread(fakeDb(), update)).toBe('created-thread');
+  });
+
   it('never throws', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
     vi.stubEnv('DISCORD_PROJECT_SUBMISSIONS', FORUM);
-    await expect(postToProjectThread(fakeDb(), update)).resolves.toBe(true);
+    await expect(postToProjectThread(fakeDb(), update)).resolves.toBe('failed');
   });
 });

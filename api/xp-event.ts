@@ -174,7 +174,7 @@ export default async function handler(req: any, res: any) {
             authorHandle: freshAuthorData.handle || null,
             description: typeof project.description === 'string' ? project.description : undefined,
           };
-          if (!(await postToProjectThread(db, approved))) await postToDiscord(approved);
+          if ((await postToProjectThread(db, approved)) === 'no-forum-webhook') await postToDiscord(approved);
         }
         const newTotalXp = Number(freshAuthorData.xp) || 0;
         const newTotalSeasonXp = Number(freshAuthorData.seasonXp) || 0;
@@ -1284,7 +1284,9 @@ export default async function handler(req: any, res: any) {
             return res.status(403).json({ error: 'Only the project author or an admin can do this.' });
           }
         }
+        const tag = `[discord-thread] ${type} project=${projectId}:`;
         if (project.approvalStatus !== 'approved' || project.isSuspended) {
+          console.log(tag, 'skipped, project is not approved or is suspended');
           return res.status(200).json({ success: true, awarded: 0, reason: 'NOT_PUBLIC' });
         }
 
@@ -1305,12 +1307,14 @@ export default async function handler(req: any, res: any) {
           return true;
         });
         if (!claimed) {
+          console.log(tag, 'skipped, already posted', claimKey);
           return res.status(200).json({ success: true, awarded: 0, reason: 'ALREADY_POSTED', claimKey });
         }
 
         const authorSnap = project.authorUid ? await db.collection('users').doc(project.authorUid).get() : null;
         const author = authorSnap?.data() || {};
         const title = String(project.title || 'Untitled project');
+        let discord: Awaited<ReturnType<typeof postToProjectThread>> = 'failed';
         const intro: DiscordEvent = {
           kind: 'project_approved',
           title,
@@ -1323,8 +1327,11 @@ export default async function handler(req: any, res: any) {
 
         if (type === 'PROJECT_UPDATE_POSTED') {
           const update = (Array.isArray(project.updates) ? project.updates : []).find((u: any) => u?.id === updateId);
-          if (!update) return res.status(404).json({ error: 'Update not found.' });
-          await postToProjectThread(
+          if (!update) {
+            console.warn(tag, 'update', updateId, 'not found on the project');
+            return res.status(404).json({ error: 'Update not found.' });
+          }
+          discord = await postToProjectThread(
             db,
             {
               kind: 'project_update',
@@ -1338,7 +1345,7 @@ export default async function handler(req: any, res: any) {
             intro
           );
         } else {
-          await postToProjectThread(
+          discord = await postToProjectThread(
             db,
             {
               kind: 'project_status',
@@ -1350,7 +1357,16 @@ export default async function handler(req: any, res: any) {
             intro
           );
         }
-        return res.status(200).json({ success: true, awarded: 0 });
+        // Lets a failed post be retried, and tells the client what happened
+        if (discord !== 'posted-in-thread' && discord !== 'created-thread') {
+          await threadRef.set(
+            type === 'PROJECT_UPDATE_POSTED'
+              ? { postedUpdateIds: FieldValue.arrayRemove(updateId) }
+              : { lastStatus: null },
+            { merge: true }
+          );
+        }
+        return res.status(200).json({ success: true, awarded: 0, discord });
       }
 
       default:
