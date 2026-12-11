@@ -111,6 +111,23 @@ describe('project forum threads', () => {
     expect(milestone.embeds[0].title).toContain('MVP Ready');
   });
 
+  it('builds a comment card that says what it is on, without pinging or linking the commenter', () => {
+    const msg = buildDiscordMessage({
+      kind: 'project_comment',
+      title: 'Script Runner',
+      projectId: 'p1',
+      author: 'Ada',
+      content: 'Nice @everyone',
+      context: 'commented on commit abc1234',
+    }) as any;
+    expect(msg.embeds[0].title).toBe('💬 Ada commented on commit abc1234');
+    expect(msg.embeds[0].description).not.toContain('@everyone');
+    expect(msg.embeds[0].url).toContain('/project/p1');
+    expect(msg.allowed_mentions).toEqual({ parse: [] });
+    const plain = buildDiscordMessage({ kind: 'project_comment', title: 'T', projectId: 'p1', author: 'Swift Falcon', content: 'hi' }) as any;
+    expect(plain.embeds[0].title).toBe('💬 Swift Falcon commented');
+  });
+
   it('does nothing and reports false without the forum webhook', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

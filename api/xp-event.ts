@@ -4,6 +4,75 @@ import { postToDiscord, postToProjectThread, type DiscordEvent } from './_lib/di
 
 const STATUS_LABELS: Record<string, string> = { idea: 'Idea', 'in-progress': 'Building', beta: 'Beta', launched: 'Launched' };
 
+/**
+ * Posts a project comment into the project's Discord forum thread: approved, live
+ * projects only, and each comment once (claimed first, released again if Discord
+ * didn't take it). Never throws.
+ */
+async function shareCommentInThread(db: any, FieldValue: any, projectId: string, project: any, comment: any) {
+  const tag = `[discord-thread] project_comment project=${projectId}:`;
+  try {
+    if (project.approvalStatus !== 'approved' || project.isSuspended) {
+      console.log(tag, 'skipped, project is not approved or is suspended');
+      return;
+    }
+    const threadRef = db.collection('discordThreads').doc(projectId);
+    const claimed = await db.runTransaction(async (tx: any) => {
+      const snap = await tx.get(threadRef);
+      if ((snap.exists ? snap.data()?.postedCommentIds || [] : []).includes(comment.id)) return false;
+      tx.set(threadRef, { postedCommentIds: FieldValue.arrayUnion(comment.id) }, { merge: true });
+      return true;
+    });
+    if (!claimed) {
+      console.log(tag, 'skipped, already posted', comment.id);
+      return;
+    }
+
+    const comments: any[] = Array.isArray(project.comments) ? project.comments : [];
+    const updates: any[] = Array.isArray(project.updates) ? project.updates : [];
+    let context: string | null = null;
+    if (comment.parentCommentId) {
+      const parent = comments.find((c) => c.id === comment.parentCommentId);
+      context = parent?.author ? `replied to ${parent.author}` : 'replied';
+    } else if (comment.parentCommit?.shortSha) {
+      context = `commented on commit ${comment.parentCommit.shortSha}`;
+    } else if (comment.parentUpdateId) {
+      const update = updates.find((u) => u.id === comment.parentUpdateId);
+      context = update?.milestone ? `commented on the milestone "${update.milestone}"` : 'commented on an update';
+    }
+
+    const title = String(project.title || 'Untitled project');
+    const authorSnap = project.authorUid ? await db.collection('users').doc(project.authorUid).get() : null;
+    const owner = authorSnap?.data() || {};
+    const outcome = await postToProjectThread(
+      db,
+      {
+        kind: 'project_comment',
+        title,
+        slug: project.slug || null,
+        projectId,
+        author: String(comment.author || 'A student'),
+        content: String(comment.content || ''),
+        context,
+      },
+      {
+        kind: 'project_approved',
+        title,
+        slug: project.slug || null,
+        projectId,
+        author: String(owner.displayName || project.displayName || project.studentName || 'A student'),
+        authorHandle: owner.handle || null,
+        description: typeof project.description === 'string' ? project.description : undefined,
+      }
+    );
+    if (outcome !== 'posted-in-thread' && outcome !== 'created-thread') {
+      await threadRef.set({ postedCommentIds: FieldValue.arrayRemove(comment.id) }, { merge: true });
+    }
+  } catch (err: any) {
+    console.warn(tag, 'failed:', err?.message || err);
+  }
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -350,6 +419,12 @@ export default async function handler(req: any, res: any) {
         const foundComment = comments.find((c: any) => c.id === commentId);
         if (!foundComment || foundComment.authorUid !== callerUid) {
           return res.status(400).json({ error: 'Valid comment authored by caller not found.' });
+        }
+
+        // Every project comment goes to the project's Discord thread, before the XP
+        // checks below (which return early for comments that earn nothing).
+        if (collectionName === 'projects') {
+          await shareCommentInThread(db, FieldValue, docId, targetData, foundComment);
         }
 
         // Verify minimum votes threshold (3 likes)
