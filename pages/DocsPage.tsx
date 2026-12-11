@@ -36,7 +36,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { RANKS } from '../services/utils';
-import { CLIENT_XP_VALUES, CLIENT_XP_LIMITS } from '../services/xpClient';
+import { XP_VALUES as CLIENT_XP_VALUES, XP_LIMITS as CLIENT_XP_LIMITS } from '../shared/xpRules';
 import { ACTIVE_QUESTS } from '../shared/questsConfig';
 import { CONTRIBUTION_AREAS } from '../constants';
 import { usePageTitle } from '../utils/usePageTitle';
