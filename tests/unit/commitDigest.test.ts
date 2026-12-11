@@ -52,6 +52,13 @@ describe('isAuthorizedCron', () => {
     expect(isAuthorizedCron('s3cret', 's3cret')).toBe(false);
     expect(isAuthorizedCron(undefined, 's3cret')).toBe(false);
     expect(isAuthorizedCron('Bearer ', '')).toBe(false);
+    expect(isAuthorizedCron('Bearer  ', '  ')).toBe(false);
+  });
+
+  it('ignores spaces or a newline pasted around either value', () => {
+    expect(isAuthorizedCron('Bearer s3cret\n', 's3cret')).toBe(true);
+    expect(isAuthorizedCron('Bearer s3cret', ' s3cret\n')).toBe(true);
+    expect(isAuthorizedCron('bearer s3cret', 's3cret')).toBe(true);
   });
 });
 

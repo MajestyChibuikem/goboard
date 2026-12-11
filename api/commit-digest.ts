@@ -4,6 +4,7 @@ import {
   windowLabel,
   digestMessage,
   isAuthorizedCron,
+  bearerToken,
   type DigestCommit,
 } from './_lib/commitDigest.js';
 import { postToProjectThread } from './_lib/discord.js';
@@ -37,11 +38,18 @@ export default async function handler(req: any, res: any) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  if (!process.env.CRON_SECRET) {
+  if (!process.env.CRON_SECRET?.trim()) {
     console.error('[commit-digest] CRON_SECRET is not set.');
     return res.status(503).json({ error: 'Not configured.' });
   }
   if (!isAuthorizedCron(req.headers?.authorization, process.env.CRON_SECRET)) {
+    // Lengths only, never the values: tells a different secret from a missing one
+    console.warn(
+      '[commit-digest] CRON_SECRET mismatch: sent',
+      bearerToken(req.headers?.authorization).length,
+      'characters, Vercel has',
+      process.env.CRON_SECRET.trim().length
+    );
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

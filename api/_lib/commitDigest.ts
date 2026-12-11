@@ -50,10 +50,20 @@ export function digestMessage(title: string, count: number, window: string): str
   return `${title}: ${count} new commit${count === 1 ? '' : 's'} ${window}`;
 }
 
-/** Checks "Authorization: Bearer <CRON_SECRET>" in constant time. */
+/** The token from "Bearer <token>", ignoring spaces or newlines pasted along with it. */
+export function bearerToken(authHeader: unknown): string {
+  if (typeof authHeader !== 'string') return '';
+  const match = authHeader.trim().match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Checks "Authorization: Bearer <CRON_SECRET>" in constant time. Whitespace around
+ * either value is ignored: a newline copied into Vercel or GitHub shouldn't break it.
+ */
 export function isAuthorizedCron(authHeader: unknown, secret: string | undefined): boolean {
-  if (!secret || typeof authHeader !== 'string') return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const given = Buffer.from(authHeader);
+  const expected = Buffer.from(secret?.trim() || '');
+  const given = Buffer.from(bearerToken(authHeader));
+  if (expected.length === 0) return false;
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
