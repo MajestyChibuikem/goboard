@@ -30,6 +30,8 @@ export interface Comment {
   parentCommit?: CommentCommitRef | null;
   /** People tagged with @ from the suggestion list; their "@Name" is in `content`. */
   mentions?: { uid: string; name: string }[];
+  /** Posted with a generated name: never show the author's real name, photo or profile. */
+  isAnonymous?: boolean;
 }
 
 export interface CommentCommitRef {

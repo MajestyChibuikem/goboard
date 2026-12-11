@@ -203,8 +203,6 @@ export const WritingDetailView: React.FC<WritingDetailViewProps> = ({
             onAddComment={handleAddComment}
             onRequireAuth={onRequireAuth}
             onProfileClick={onProfileClick}
-            updates={[]}
-            projectId={writing.id}
           />
         </div>
 
