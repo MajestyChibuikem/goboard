@@ -623,4 +623,9 @@ describe('Discord thread records', () => {
     await assertFails(getDoc(doc(as(ALICE), 'discordThreads', 'p1')));
     await assertFails(setDoc(doc(as(ALICE), 'discordThreads', 'p1'), { threadId: 'x' }));
   });
+
+  it('commit summary state is server-only too', async () => {
+    await assertFails(getDoc(doc(as(ALICE), 'commitDigests', 'p1')));
+    await assertFails(setDoc(doc(as(ALICE), 'commitDigests', 'p1'), { lastCheckedAt: '2026-01-01' }));
+  });
 });

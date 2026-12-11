@@ -1,0 +1,28 @@
+name: Commit summaries
+
+# Every two hours (one school period): asks the site to post new commits to watchers
+# and each project's Discord thread. GitHub may start scheduled runs a few minutes late.
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Run the commit summary
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://goboard-psi.vercel.app' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Add a repository secret named CRON_SECRET (same value as in Vercel)."
+            exit 1
+          fi
+          curl --fail-with-body -sS -X POST "$SITE_URL/api/commit-digest" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            --max-time 300
