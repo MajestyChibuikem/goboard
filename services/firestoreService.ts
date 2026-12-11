@@ -2044,21 +2044,24 @@ export async function updateCampaignConfig(
   updates: Partial<CampaignConfig>,
   adminUid: string
 ): Promise<void> {
-  const current = readCachedCampaignConfig();
-  const nextConfig = normalizeCampaignConfig({
-    ...current,
-    ...updates,
-    updatedAt: new Date().toISOString(),
-    updatedBy: adminUid,
+  // Read-modify-write inside a transaction: merging against the localStorage
+  // cache loses concurrent admin edits (two admins overlapping in time).
+  const nextConfig = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(campaignConfigDoc);
+    const current = snap.exists()
+      ? normalizeCampaignConfig(snap.data() as Record<string, any>)
+      : DEFAULT_CAMPAIGN_CONFIG;
+    const merged = normalizeCampaignConfig({
+      ...current,
+      ...updates,
+      updatedAt: new Date().toISOString(),
+      updatedBy: adminUid,
+    });
+    tx.set(campaignConfigDoc, merged, { merge: true });
+    return merged;
   });
 
   writeCachedCampaignConfig(nextConfig);
-
-  await setDoc(
-    campaignConfigDoc,
-    nextConfig,
-    { merge: true }
-  );
 }
 
 export function subscribeToCourseBounties(callback: (bounties: CourseBountySummary[]) => void) {
