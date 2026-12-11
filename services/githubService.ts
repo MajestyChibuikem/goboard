@@ -11,6 +11,19 @@ import {
 
 import { GITHUB_API_BASE, repoCommitsUrl, repoPullsUrl } from '../shared/githubApi';
 
+// Reads an optional GitHub response, or returns the fallback. GitHub answers some
+// requests with an empty body: contributors on an empty repo is "204 No Content",
+// which counts as ok but makes .json() throw (Safari: "The string did not match
+// the expected pattern").
+export async function readJsonOr<T>(res: Response, fallback: T): Promise<T> {
+  if (!res.ok || res.status === 204) return fallback;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 function buildHeaders(accessToken?: string): HeadersInit {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
@@ -86,8 +99,8 @@ export async function fetchGitHubUserBundle(
     }),
   ]);
 
-  const rawRepos: any[] = reposRes.ok ? await reposRes.json() : [];
-  const rawEvents: any[] = eventsRes.ok ? await eventsRes.json() : [];
+  const rawRepos: any[] = await readJsonOr(reposRes, []);
+  const rawEvents: any[] = await readJsonOr(eventsRes, []);
 
   // 3. Detect pinned repositories
   const pinnedNamesSet = new Set<string>();
@@ -343,9 +356,10 @@ export async function fetchGitHubRepoMetadata(
   }
 
   const repoData = await repoRes.json();
-  const langsData: Record<string, number> = langsRes.ok ? await langsRes.json() : {};
-  const commitsData: any[] = commitsRes.ok ? await commitsRes.json() : [];
-  const contributorsData: any[] = contributorsRes.ok ? await contributorsRes.json() : [];
+  // An empty repo (no commits yet) answers 409 for commits and 204 for contributors
+  const langsData: Record<string, number> = await readJsonOr(langsRes, {});
+  const commitsData: any[] = await readJsonOr(commitsRes, []);
+  const contributorsData: any[] = await readJsonOr(contributorsRes, []);
 
   const languages = Object.keys(langsData).slice(0, 6);
   const latestCommit = Array.isArray(commitsData) && commitsData.length > 0 ? commitsData[0] : null;
