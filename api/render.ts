@@ -16,7 +16,7 @@ import {
 import { ACTIVE_QUESTS } from '../shared/questsConfig.js';
 import { BADGES, sortBadges } from '../shared/badges.js';
 import { LIT_CLUB_LIVE } from '../shared/featureFlags.js';
-import { repoCommitsUrl, repoPullsUrl, TIMELINE_COMMITS_PER_PAGE } from '../shared/githubApi.js';
+import { githubProxyUrl, repoCommitsPath, repoPullsPath, TIMELINE_COMMITS_PER_PAGE } from '../shared/githubApi.js';
 import { parseRepo } from './_lib/commitDigest.js';
 
 // Server-rendered HTML for public pages (vercel.json rewrites /u/*, /project/*,
@@ -190,12 +190,14 @@ export async function buildPage(db: any, origin: string, kind: string, id: strin
     const appData = { kind: 'project', id: snap.id, data: plainData(snap.data()) };
     if (JSON.stringify(appData).length <= MAX_APP_DATA_CHARS) page.appData = appData;
 
-    // The Build Journey's GitHub requests, started while the app is still downloading
+    // The Build Journey's GitHub requests, started through the relay (api/github.ts)
+    // while the app is still downloading. Without a key the app asks GitHub directly, so
+    // there's nothing to preload.
     const repo = parseRepo(project.repoUrl);
-    if (repo) {
+    if (repo && process.env.GITHUB_TOKEN?.trim()) {
       page.preloadFetches = [
-        repoCommitsUrl(repo.owner, repo.repo, 1, TIMELINE_COMMITS_PER_PAGE),
-        repoPullsUrl(repo.owner, repo.repo),
+        githubProxyUrl(repoCommitsPath(repo.owner, repo.repo, 1, TIMELINE_COMMITS_PER_PAGE)),
+        githubProxyUrl(repoPullsPath(repo.owner, repo.repo)),
       ];
     }
     return page;
