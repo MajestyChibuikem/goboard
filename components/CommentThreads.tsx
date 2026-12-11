@@ -9,14 +9,17 @@ import { MentionTextarea } from './MentionTextarea';
 import { Mention, keepMentionsInText } from '../utils/mentions';
 import type { Thread } from '../utils/threads';
 
-/** Posted with a generated name (flagged, or an older comment whose name was generated). */
+/**
+ * Posted anonymously, back when GoBoard offered that. Those commenters were promised
+ * anonymity, so their comments keep showing only the generated name.
+ */
 export function isAnonymousComment(comment: Comment): boolean {
   return comment.isAnonymous === true || isAnonymousName(comment.author);
 }
 
 /**
- * One comment. Anonymous comments show only their generated name: no real name, photo
- * or profile link, even though the author's uid is stored with the comment.
+ * One comment. Older anonymous comments show only their generated name: no real name,
+ * photo or profile link.
  */
 export const CommentRow: React.FC<{
   comment: Comment;
@@ -86,7 +89,7 @@ interface ThreadListProps {
 /**
  * Threads, one level deep like Slack: each comment, then its replies under it, folded to
  * "3 replies" until opened. Replying to a reply stays in the same thread and tags that
- * person (unless they commented anonymously).
+ * person (unless it's an older anonymous comment).
  */
 export const ThreadList: React.FC<ThreadListProps> = ({
   threads,
@@ -233,7 +236,7 @@ export const ThreadList: React.FC<ThreadListProps> = ({
                       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(root)(e);
                       if (e.key === 'Escape') cancelReply();
                     }}
-                    aria-label={`Reply to ${isAnonymousComment(root) ? root.author : root.author || 'comment'}`}
+                    aria-label={`Reply to ${root.author || 'comment'}`}
                     placeholder="Reply in thread… Type @ to tag someone."
                     className="w-full block p-2.5 border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 rounded-lg text-[13px] resize-none outline-none focus:ring-2 focus:ring-gouni-primary/20 focus:border-gouni-primary/40 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
                   />

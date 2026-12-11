@@ -15,7 +15,7 @@ export enum Category {
 
 export interface Comment {
   id: string;
-  author: string; // Generated anonymous name or user display name
+  author: string; // The poster's display name (older anonymous comments: a generated name)
   content: string;
   date: string;
   authorUid?: string; // User ID for permission checks
@@ -30,7 +30,10 @@ export interface Comment {
   parentCommit?: CommentCommitRef | null;
   /** People tagged with @ from the suggestion list; their "@Name" is in `content`. */
   mentions?: { uid: string; name: string }[];
-  /** Posted with a generated name: never show the author's real name, photo or profile. */
+  /**
+   * Posted anonymously, before that option was removed: never show the author's real
+   * name, photo or profile. Older anonymous comments are recognised by their name.
+   */
   isAnonymous?: boolean;
 }
 
