@@ -14,6 +14,8 @@ import {
   deleteDoc,
   collectionGroup,
   getDocs,
+  query,
+  where,
   serverTimestamp,
   increment,
   arrayUnion,
@@ -559,5 +561,59 @@ describe('collaboration requests', () => {
 
   it("can't be sent in someone else's name", async () => {
     await assertFails(setDoc(doc(as(ALICE), 'users', BOB, 'notifications', 'collab_p1_carol'), req('carol')));
+  });
+});
+
+describe('favourites (also the project watcher list)', () => {
+  const fav = (projectId: string) => ({ addedAt: serverTimestamp(), projectId });
+
+  it('owners add and remove their own favourites', async () => {
+    const ref = doc(as(ALICE), 'users', ALICE, 'favorites', 'p1');
+    await assertSucceeds(setDoc(ref, fav('p1')));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it("can't favourite for someone else", async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'users', BOB, 'favorites', 'p1'), fav('p1')));
+  });
+
+  it('projectId must match the favourite and no other fields are allowed', async () => {
+    await assertFails(setDoc(doc(as(ALICE), 'users', ALICE, 'favorites', 'p1'), fav('p2')));
+    await assertFails(setDoc(doc(as(ALICE), 'users', ALICE, 'favorites', 'p1'), { ...fav('p1'), note: 'x' }));
+  });
+
+  it('older favourites can have projectId added', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'users', ALICE, 'favorites', 'p1'), { addedAt: Timestamp.now() });
+    });
+    await assertSucceeds(updateDoc(doc(as(ALICE), 'users', ALICE, 'favorites', 'p1'), { projectId: 'p1' }));
+  });
+
+  it('signed-in users can find who watches a project; signed-out visitors cannot', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'users', ALICE, 'favorites', 'p1'), { addedAt: Timestamp.now(), projectId: 'p1' });
+    });
+    await assertSucceeds(getDocs(query(collectionGroup(as(BOB), 'favorites'), where('projectId', '==', 'p1'))));
+    await assertSucceeds(getDoc(doc(as(BOB), 'users', ALICE, 'favorites', 'p1')));
+    await assertFails(getDocs(query(collectionGroup(anon(), 'favorites'), where('projectId', '==', 'p1'))));
+  });
+
+  it('watchers can be notified by the person posting the update', async () => {
+    const note = {
+      type: 'project_update',
+      userId: ALICE,
+      triggerUid: BOB,
+      triggerDisplayName: 'Bob',
+      projectId: 'p1',
+      projectTitle: 'Bob project',
+      message: 'Bob project posted an update',
+      previewText: '',
+      viewedAt: null,
+      link: { type: 'project', id: 'p1' },
+      createdAt: '2026-12-11T00:00:00.000Z',
+      expiresAt: '2026-12-18T00:00:00.000Z',
+    };
+    await assertSucceeds(setDoc(doc(as(BOB), 'users', ALICE, 'notifications', 'n1'), note));
+    await assertFails(setDoc(doc(as(BOB), 'users', ALICE, 'notifications', 'n2'), { ...note, triggerUid: 'carol' }));
   });
 });

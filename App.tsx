@@ -216,7 +216,7 @@ const App: React.FC = () => {
 
     try {
       const added = await toggleFavorite(user.uid, projectId);
-      toast(added ? 'Added to favorites!' : 'Removed from favorites.', 'success');
+      toast(added ? "Added to favorites. You'll be notified when it posts an update." : 'Removed from favorites.', 'success');
     } catch (err) {
       console.error('Toggle favorite failed:', err);
       setUserFavorites(userFavorites); // revert
