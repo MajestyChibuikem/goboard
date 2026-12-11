@@ -4,6 +4,7 @@ import { HeaderSearch } from './components/HeaderSearch';
 import { noteInAppNavigation } from './utils/inAppNavigation';
 import { useEscapeKey } from './utils/useEscapeKey';
 import { m as motion, AnimatePresence } from 'framer-motion';
+import { hasEmbeddedProjectFor } from './services/embeddedData';
 import { Project, Category, CampaignConfig, SortOption } from './types';
 import { CATEGORIES } from './constants';
 import { SubmitProjectModal } from './components/SubmitProjectModal';
@@ -236,7 +237,8 @@ const App: React.FC = () => {
       }
     };
 
-    if (firestoreReady) {
+    // A project page that arrived with its project can show straight away
+    if (firestoreReady || hasEmbeddedProjectFor(window.location.pathname)) {
       hideLoading();
     } else {
       const timer = setTimeout(hideLoading, 1200);

@@ -169,6 +169,11 @@ function tsToISO(ts: any): string {
   return new Date(ts).toISOString();
 }
 
+/** A project from its raw stored fields (e.g. the copy api/render.ts sends with the page). */
+export function projectFromData(id: string, data: any): Project {
+  return projectFromDoc({ id, data: () => data });
+}
+
 function projectFromDoc(docSnap: any): Project {
   const d = docSnap.data();
   return {

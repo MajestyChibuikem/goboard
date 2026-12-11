@@ -5,6 +5,7 @@ import { buildThreads, targetKey, countComments } from '../utils/threads';
 import { formatDate } from '../services/utils';
 import { STATUS_CONFIG } from '../constants';
 import { fetchRepoCommitsPage, peekSavedRepoCommits, parseGitHubRepoUrl } from '../services/githubService';
+import { TIMELINE_COMMITS_PER_PAGE } from '../shared/githubApi';
 import { parseMergedPullRequest, splitCommitMessage, type MergedPullRequest } from '../utils/mergeCommits';
 import {
   Flag,
@@ -38,7 +39,8 @@ interface ProjectTimelineProps {
 
 type TimelineFilter = 'all' | 'updates' | 'commits';
 
-const COMMITS_PER_PAGE = 30;
+// Must match what api/render.ts preloads for the project page
+const COMMITS_PER_PAGE = TIMELINE_COMMITS_PER_PAGE;
 
 /** update: posted on GoBoard. commit: from GitHub. pr: a merge commit, shown as its PR. */
 type EntryKind = 'update' | 'commit' | 'pr';

@@ -9,7 +9,7 @@ import {
   GitHubCommitItem,
 } from '../types';
 
-const GITHUB_API_BASE = 'https://api.github.com';
+import { GITHUB_API_BASE, repoCommitsUrl, repoPullsUrl } from '../shared/githubApi';
 
 function buildHeaders(accessToken?: string): HeadersInit {
   const headers: Record<string, string> = {
@@ -682,12 +682,7 @@ export async function fetchRepoPullRequests(
   const headers = buildHeaders(accessToken);
 
   try {
-    const res = await fetch(
-      `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
-        repo
-      )}/pulls?state=all&sort=created&direction=desc&per_page=10`,
-      { headers }
-    );
+    const res = await fetch(repoPullsUrl(owner, repo), { headers });
 
     if (!res.ok) return [];
     const data: any[] = await res.json();
@@ -808,12 +803,7 @@ export async function fetchRepoCommitsPage(
   }
 
   try {
-    const res = await fetch(
-      `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
-        repo
-      )}/commits?per_page=${size}&page=${pageNum}`,
-      { headers: buildHeaders(accessToken) }
-    );
+    const res = await fetch(repoCommitsUrl(owner, repo, pageNum, size), { headers: buildHeaders(accessToken) });
 
     // 409 = empty repository; anything else non-OK we treat as "no commits".
     if (!res.ok) return { commits: [], hasMore: false };
