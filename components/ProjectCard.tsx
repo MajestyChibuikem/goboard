@@ -99,7 +99,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onClick, onVo
                     ? 'border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
                     : 'border-neutral-200 dark:border-neutral-800 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-neutral-400 dark:text-neutral-500 hover:text-blue-500 dark:hover:text-blue-400'
                 }`}
-                title={favorited ? 'Remove from favorites' : 'Add to favorites'}
+                title={favorited ? 'Remove from favorites (stop updates)' : 'Add to favorites and get its updates'}
               >
                 <Bookmark className={`w-3.5 h-3.5 ${favorited ? 'fill-current' : ''}`} />
               </motion.button>

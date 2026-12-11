@@ -62,6 +62,7 @@ import {
 } from '../types';
 import { generateSlug, cleanOldFirebaseUrl, getRank } from './utils';
 import { keepMentionsInText, nameSearchPrefixes } from '../utils/mentions';
+import { STATUS_CONFIG } from '../constants';
 import { fetchGitHubRepoMetadata, parseGitHubRepoUrl } from './githubService';
 
 // ─── Collection refs ───
@@ -760,14 +761,85 @@ export async function addProjectUpdate(projectId: string, update: ProjectUpdate,
     Object.entries(update).filter(([, v]) => v !== undefined)
   );
 
-  const current = snap.data().updates || [];
+  const project = snap.data();
+  const current = project.updates || [];
   await updateDoc(projectRef, {
     updates: [...current, cleanUpdate],
+  });
+
+  // Not awaited: the update is saved; watchers are told in the background
+  void notifyProjectWatchers(projectId, project, {
+    type: 'project_update',
+    message: update.milestone
+      ? `${project.title} reached a milestone: ${update.milestone}`
+      : `${project.title} posted an update`,
+    previewText: (update.content || '').substring(0, 100),
   });
 }
 
 export async function updateProjectStatus(projectId: string, status: ProjectStatus) {
+  const snap = await getDoc(doc(db, 'projects', projectId));
+  const before = snap.exists() ? snap.data() : null;
   await updateProjectField(projectId, { status });
+
+  if (before && before.status !== status) {
+    const label = STATUS_CONFIG[status]?.label || status;
+    void notifyProjectWatchers(projectId, before, {
+      type: 'project_status',
+      message: `${before.title} moved to ${label}`,
+      previewText: `Now in the ${label} stage.`,
+    });
+  }
+}
+
+/**
+ * Tells everyone who favourited (watches) a project about an update or stage change.
+ * Runs in the poster's browser: favourites are readable by signed-in users, and anyone
+ * signed in may create a notification in their own name. Never throws, so a failed
+ * notification can't fail the update itself.
+ */
+async function notifyProjectWatchers(
+  projectId: string,
+  project: { title?: string },
+  note: { type: 'project_update' | 'project_status'; message: string; previewText: string }
+) {
+  const me = auth.currentUser;
+  if (!me) return;
+  try {
+    const watchers = await getDocs(query(collectionGroup(db, 'favorites'), where('projectId', '==', projectId)));
+    const uids = [...new Set(watchers.docs.map(d => d.ref.parent.parent?.id).filter((u): u is string => !!u && u !== me.uid))];
+    if (uids.length === 0) return;
+
+    const myProfile = await getDoc(doc(db, 'users', me.uid)).catch(() => null);
+    const myName = (myProfile?.exists() && myProfile.data().displayName) || me.displayName || 'A student';
+    const now = new Date().toISOString();
+    // Kept for a week, like collaboration requests, so watchers who visit weekly still see it
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    // Firestore batches hold up to 500 writes
+    for (let i = 0; i < uids.length; i += 450) {
+      const batch = writeBatch(db);
+      uids.slice(i, i + 450).forEach(uid => {
+        batch.set(doc(collection(db, 'users', uid, 'notifications')), {
+          type: note.type,
+          userId: uid,
+          triggerUid: me.uid,
+          triggerDisplayName: myName,
+          projectId,
+          projectTitle: project.title || 'A project',
+          message: note.message,
+          previewText: note.previewText,
+          viewedAt: null,
+          link: { type: 'project', id: projectId },
+          createdAt: now,
+          expiresAt,
+        });
+      });
+      await batch.commit();
+    }
+  } catch (err) {
+    console.warn('Could not notify project watchers:', err);
+  }
 }
 
 // ─── Admin ───
@@ -1388,7 +1460,8 @@ export async function toggleFavorite(userId: string, projectId: string): Promise
     await deleteDoc(favRef);
     return false; // removed
   } else {
-    await setDoc(favRef, { addedAt: serverTimestamp() });
+    // projectId makes the favourite findable as a watcher of the project
+    await setDoc(favRef, { addedAt: serverTimestamp(), projectId });
     return true; // added
   }
 }
@@ -1403,6 +1476,13 @@ export function subscribeToUserFavorites(userId: string, callback: (favs: Set<st
   const favsCol = collection(db, 'users', userId, 'favorites');
   return onSnapshot(favsCol, (snap) => {
     callback(new Set(snap.docs.map(d => d.id)));
+    // Favourites saved before watching existed have no projectId, so their project
+    // couldn't find them. Add it (owners may write their own favourites).
+    snap.docs.forEach(d => {
+      if (!d.metadata.hasPendingWrites && d.data().projectId !== d.id) {
+        updateDoc(d.ref, { projectId: d.id }).catch(() => {});
+      }
+    });
   });
 }
 

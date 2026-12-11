@@ -115,8 +115,12 @@ rules_version = '2';
 //   - link: map (optional)
 //
 // Subcollection: /users/{userId}/favorites/{projectId}
+// A favourite also "watches" the project: its watchers get a notification when it posts
+// an update or changes stage. Readable by any signed-in user, so whoever posts the update
+// can look up the watchers (collection-group query on projectId).
 // Fields:
 //   - addedAt: timestamp
+//   - projectId: string (same as the doc id; older favourites get it added on next sign-in)
 //
 // Collection: /examPapers/{paperId}
 // Fields:
@@ -748,11 +752,19 @@ service cloud.firestore {
         allow delete: if isOwner(userId) || isAdmin();
       }
 
-      // Favorites subcollection
+      // Favorites subcollection (also the project's watcher list, see the header)
       match /favorites/{projectId} {
-        allow read: if isOwner(userId);
-        allow write: if isOwner(userId);
+        allow read: if isSignedIn();
+        allow create, update: if isOwner(userId) &&
+          request.resource.data.keys().hasOnly(['addedAt', 'projectId']) &&
+          request.resource.data.get('projectId', projectId) == projectId;
+        allow delete: if isOwner(userId);
       }
+    }
+
+    // Who watches a project: collection-group query on favorites.projectId
+    match /{path=**}/favorites/{projectId} {
+      allow read: if isSignedIn();
     }
 
     // Admin collection-group reads of private details (payday & verification queues)

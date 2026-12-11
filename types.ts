@@ -40,7 +40,7 @@ export interface CommentCommitRef {
 
 export interface Notification {
   id: string;
-  type: 'approval' | 'rejection' | 'comment' | 'reply' | 'mention' | 'suspension' | 'paper_approved' | 'paper_closed' | 'id_verified' | 'id_rejected' | 'payday_paid' | 'campaign_approved' | 'campaign_rejected' | 'pull_request' | 'collab_request';
+  type: 'approval' | 'rejection' | 'comment' | 'reply' | 'mention' | 'suspension' | 'paper_approved' | 'paper_closed' | 'id_verified' | 'id_rejected' | 'payday_paid' | 'campaign_approved' | 'campaign_rejected' | 'pull_request' | 'collab_request' | 'project_update' | 'project_status';
   userId: string;
   triggerUid: string;
   triggerDisplayName: string;
