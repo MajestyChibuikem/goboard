@@ -6,6 +6,32 @@ import { Button } from './Button';
 import { MessageSquare, Send, Lock, Reply, GitCommit } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { useResolvedUser } from '../contexts/UserCacheContext';
+import { MentionTextarea } from './MentionTextarea';
+import { Mention, splitMentions, keepMentionsInText } from '../utils/mentions';
+
+/** Comment text with @-tags as links to the tagged person's profile. */
+export const CommentText: React.FC<{ comment: Comment; onProfileClick?: (uid: string) => void; className?: string }> = ({
+  comment,
+  onProfileClick,
+  className,
+}) => (
+  <p className={className}>
+    {splitMentions(comment.content, comment.mentions).map((part, i) =>
+      'mention' in part ? (
+        <button
+          key={i}
+          type="button"
+          onClick={() => onProfileClick?.(part.mention.uid)}
+          className="font-semibold text-gouni-primary dark:text-blue-400 hover:underline cursor-pointer"
+        >
+          {part.text}
+        </button>
+      ) : (
+        <React.Fragment key={i}>{part.text}</React.Fragment>
+      )
+    )}
+  </p>
+);
 
 /** Extracted so we can call useResolvedUser (hook) per comment. */
 export const CommentItem: React.FC<{
@@ -48,7 +74,11 @@ export const CommentItem: React.FC<{
               </button>
             )}
           </div>
-          <p className="text-[14px] text-neutral-600 dark:text-neutral-300 leading-relaxed">{comment.content}</p>
+          <CommentText
+            comment={comment}
+            onProfileClick={onProfileClick}
+            className="text-[14px] text-neutral-600 dark:text-neutral-300 leading-relaxed whitespace-pre-line break-words"
+          />
         </div>
       </div>
       {replies.map(reply => (
@@ -85,6 +115,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
 }) => {
   const { user, profile } = useAuth();
   const [newComment, setNewComment] = useState('');
+  const [mentions, setMentions] = useState<Mention[]>([]);
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [anonName] = useState(generateAnonymousName());
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -164,10 +195,12 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       parentUpdateId: parent ? parent.parentUpdateId || null : commentMode === 'update' ? selectedUpdateId || null : null,
       parentCommentId: replyingTo || null,
       ...(parent?.parentCommit && { parentCommit: parent.parentCommit }),
+      ...(keepMentionsInText(newComment, mentions).length && { mentions: keepMentionsInText(newComment, mentions) }),
     };
 
     onAddComment(comment);
     setNewComment('');
+    setMentions([]);
     setReplyingTo(null);
   };
 
@@ -345,11 +378,15 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
               </div>
             )}
 
-            <textarea
+            <MentionTextarea
               value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
+              onChange={setNewComment}
+              mentions={mentions}
+              onMentionsChange={setMentions}
+              excludeUid={user.uid}
+              aria-label="Your comment"
               className="w-full p-3.5 border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 rounded-xl focus:ring-2 focus:ring-gouni-primary/20 focus:border-gouni-primary/40 outline-none min-h-[100px] text-sm resize-none transition-all text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
-              placeholder="Share your thoughts on the code, design, or functionality..."
+              placeholder="Share your thoughts on the code, design, or functionality... Type @ to tag someone."
               required
             />
           </div>
