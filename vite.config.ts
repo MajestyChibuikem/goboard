@@ -294,10 +294,8 @@ export default defineConfig(({ mode }) => {
                 if (id.includes('lucide-react')) {
                   return 'vendor-icons';
                 }
-                // Framer Motion and animation runtime
-                if (id.includes('framer-motion') || id.includes('motion-dom') || id.includes('motion-utils')) {
-                  return 'vendor-motion';
-                }
+                // Framer Motion isn't forced into one chunk: the small `m` core goes with
+                // the app, and the animation engine (utils/motionFeatures) loads lazily.
                 // Firebase Firestore
                 if (id.includes('@firebase/firestore') || id.includes('firebase/firestore')) {
                   return 'vendor-firebase-firestore';

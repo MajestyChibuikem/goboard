@@ -264,7 +264,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
             return (
               <div key={s} className="flex-1 flex flex-col items-center gap-1.5">
                 <div
-                  className={`h-1.5 w-full rounded-full transition-all ${
+                  className={`h-1.5 w-full rounded-full transition ${
                     isActive
                       ? STATUS_CONFIG[s].dot
                       : 'bg-neutral-100 dark:bg-neutral-800'
@@ -296,7 +296,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                 setFilter('all');
                 setShowAll(false);
               }}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filter === 'all'
                   ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-2xs font-semibold'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
@@ -316,7 +316,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                 setFilter('updates');
                 setShowAll(false);
               }}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filter === 'updates'
                   ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-2xs font-semibold'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
@@ -334,7 +334,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                   setFilter('commits');
                   setShowAll(false);
                 }}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   filter === 'commits'
                     ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-2xs font-semibold'
                     : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
@@ -588,7 +588,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
       {/* Lightbox for expanded image */}
       {expandedImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
           onClick={() => setExpandedImage(null)}
         >
           <button aria-label="Close"
