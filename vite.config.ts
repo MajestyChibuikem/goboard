@@ -164,7 +164,7 @@ function devApiPlugin(env: Record<string, string>): Plugin {
             );
 
             if (hasAdminCreds) {
-              const { default: handler } = await server.ssrLoadModule('./api/project-availability.ts');
+              const { default: handler } = await server.ssrLoadModule('./api/_lib/projectAvailabilityHandler.ts');
               const resWrapper = {
                 status(code: number) {
                   res.statusCode = code;
