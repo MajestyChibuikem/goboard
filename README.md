@@ -144,7 +144,8 @@ goboard/
 │   │   ├── ledger.ts              # Atomic XP transaction ledger & caps
 │   │   └── xpRules.ts             # Canonical XP point constants
 │   ├── insight.ts                 # Google Gemini AI project analysis endpoint
-│   ├── project-availability.ts    # Unique slug & project title validator
+│   ├── names.ts                   # Handle claims & project title checks (/api/claim-handle, /api/project-availability)
+│   ├── site.ts                    # Docs & sitemap (/api/docs, /sitemap.xml)
 │   ├── quest-check.ts             # Automated Git/Bash quest grader & campaign validator
 │   └── xp-event.ts                # Server-authoritative XP grant router
 ├── components/                    # Modular React components
