@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Comment, ProjectUpdate } from '../types';
-import { generateAnonymousName } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from './Button';
 import { MessageSquare, Send, Lock, GitCommit, Megaphone } from 'lucide-react';
@@ -58,8 +57,6 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
   const { user, profile } = useAuth();
   const [newComment, setNewComment] = useState('');
   const [mentions, setMentions] = useState<Mention[]>([]);
-  const [isAnonymous, setIsAnonymous] = useState(false);
-  const [anonName] = useState(generateAnonymousName());
 
   // Lazy render observer to delay mounting until scrolled into view
   const [isVisible, setIsVisible] = useState(false);
@@ -89,9 +86,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
     return () => observer.disconnect();
   }, [isVisible]);
 
-  const displayName = isAnonymous
-    ? anonName
-    : profile?.displayName || user?.email?.split('@')[0] || 'Student';
+  const displayName = profile?.displayName || user?.email?.split('@')[0] || 'Student';
 
   const grouped = useMemo(() => buildThreads(comments), [comments]);
   const generalThreads = grouped.get('general') || [];
@@ -115,13 +110,12 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       content,
       date: new Date().toISOString(),
       authorUid: user.uid,
-      authorPhotoURL: isAnonymous ? null : (profile?.photoURL || null),
+      authorPhotoURL: profile?.photoURL || null,
       // A reply belongs to the same place as the thread it's in
       parentUpdateId: root?.parentUpdateId || null,
       parentCommentId: root?.id || null,
       ...(root?.parentCommit && { parentCommit: root.parentCommit }),
       ...(tagged.length && { mentions: tagged }),
-      ...(isAnonymous && { isAnonymous: true }),
     });
   };
 
@@ -227,26 +221,10 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       {user ? (
         <form onSubmit={handleSubmit} className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm">
           <div className="mb-4">
-            <div className="flex items-center justify-between mb-3">
-              <label className="text-[13px] font-medium text-neutral-500 dark:text-neutral-400">
-                Commenting as{' '}
-                <span className="font-mono text-gouni-primary dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.5 rounded-md text-[12px]">
-                  {displayName}
-                </span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setIsAnonymous(!isAnonymous)}
-                aria-pressed={isAnonymous}
-                className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                  isAnonymous
-                    ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-800'
-                    : 'text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 border border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'
-                }`}
-              >
-                {isAnonymous ? 'Anonymous mode' : 'Go anonymous'}
-              </button>
-            </div>
+            <p className="mb-3 text-[13px] font-medium text-neutral-500 dark:text-neutral-400">
+              Commenting as{' '}
+              <span className="font-semibold text-neutral-800 dark:text-neutral-200">{displayName}</span>
+            </p>
 
             <MentionTextarea
               value={newComment}
