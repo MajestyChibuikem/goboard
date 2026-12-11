@@ -668,20 +668,7 @@ export async function addComment(projectId: string, comment: Comment) {
   const snap = await getDoc(projectRef);
   if (!snap.exists()) return;
 
-  // Ensure parentUpdateId is either null or explicitly set
-  if (!comment.parentUpdateId) {
-    comment.parentUpdateId = null;
-  }
-
-  // Ensure parentCommentId is either null or explicitly set
-  if (!comment.parentCommentId) {
-    comment.parentCommentId = null;
-  }
-
-  // Firestore rejects undefined; only keep the commit reference when there is one
-  if (!comment.parentCommit) {
-    delete comment.parentCommit;
-  }
+  normalizeCommentParentRefs(comment);
   normalizeCommentMentions(comment);
   const notified = new Set<string>();
 
@@ -1297,6 +1284,18 @@ export function subscribeToUserNotifications(
 }
 
 /** Keeps only tags still in the text; drops the field when there are none (Firestore rejects undefined). */
+/**
+ * Firestore rejects `undefined` anywhere in a document, so parent references must be
+ * explicit: null for the link fields we always write, absent for the optional commit
+ * ref. Shared by project and writing comments so the two paths can't drift.
+ */
+function normalizeCommentParentRefs(comment: Comment) {
+  if (!comment.parentUpdateId) comment.parentUpdateId = null;
+  if (!comment.parentCommentId) comment.parentCommentId = null;
+  // Only keep the commit reference when there is one
+  if (!comment.parentCommit) delete comment.parentCommit;
+}
+
 function normalizeCommentMentions(comment: Comment) {
   const kept = keepMentionsInText(comment.content || '', comment.mentions || []);
   if (kept.length) comment.mentions = kept;
@@ -1854,7 +1853,7 @@ export async function addWritingComment(writingId: string, comment: Comment) {
   const snap = await getDoc(writingRef);
   if (!snap.exists()) return;
 
-  if (!comment.parentCommentId) comment.parentCommentId = null;
+  normalizeCommentParentRefs(comment);
   normalizeCommentMentions(comment);
   const notified = new Set<string>();
 
