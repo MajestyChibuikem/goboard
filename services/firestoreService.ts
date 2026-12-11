@@ -775,6 +775,10 @@ export async function addProjectUpdate(projectId: string, update: ProjectUpdate,
       : `${project.title} posted an update`,
     previewText: (update.content || '').substring(0, 100),
   });
+  // Share it in the project's Discord thread (the server checks and posts once)
+  if (project.approvalStatus === 'approved' && !project.isSuspended) {
+    reportXpEvent({ type: 'PROJECT_UPDATE_POSTED', projectId, updateId: update.id }).catch(() => {});
+  }
 }
 
 export async function updateProjectStatus(projectId: string, status: ProjectStatus) {
@@ -789,6 +793,9 @@ export async function updateProjectStatus(projectId: string, status: ProjectStat
       message: `${before.title} moved to ${label}`,
       previewText: `Now in the ${label} stage.`,
     });
+    if (before.approvalStatus === 'approved' && !before.isSuspended) {
+      reportXpEvent({ type: 'PROJECT_STATUS_CHANGED', projectId }).catch(() => {});
+    }
   }
 }
 

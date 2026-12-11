@@ -1,6 +1,8 @@
 import { normalizeAcademicLevel } from '../shared/profileOptions.js';
 import { syncBadgesSafe } from './_lib/badges.js';
-import { postToDiscord } from './_lib/discord.js';
+import { postToDiscord, postToProjectThread, type DiscordEvent } from './_lib/discord.js';
+
+const STATUS_LABELS: Record<string, string> = { idea: 'Idea', 'in-progress': 'Building', beta: 'Beta', launched: 'Launched' };
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -161,8 +163,9 @@ export default async function handler(req: any, res: any) {
         const freshAuthorData = authorSnap.data() || {};
 
         // Announce first approvals only (the XP grant is idempotent, so awarded > 0 once).
+        // With the projects forum set up, the approval opens the project's own thread.
         if (awarded > 0) {
-          await postToDiscord({
+          const approved: DiscordEvent & { kind: 'project_approved' } = {
             kind: 'project_approved',
             title: String(project.title || 'Untitled project'),
             slug: project.slug || null,
@@ -170,7 +173,8 @@ export default async function handler(req: any, res: any) {
             author: String(freshAuthorData.displayName || project.displayName || project.studentName || 'A student'),
             authorHandle: freshAuthorData.handle || null,
             description: typeof project.description === 'string' ? project.description : undefined,
-          });
+          };
+          if (!(await postToProjectThread(db, approved))) await postToDiscord(approved);
         }
         const newTotalXp = Number(freshAuthorData.xp) || 0;
         const newTotalSeasonXp = Number(freshAuthorData.seasonXp) || 0;
@@ -1252,6 +1256,101 @@ export default async function handler(req: any, res: any) {
           newTotalSeasonXp: finalSeasonXp,
           newBadges,
         });
+      }
+
+      // ─────────────────────────────────────────────────────────────
+      // PROJECT_UPDATE_POSTED / PROJECT_STATUS_CHANGED
+      // No XP: posts the update or new stage into the project's Discord forum thread.
+      // Only the author or an admin, only for approved, live projects, and each update
+      // or stage is posted once however often the client reports it.
+      // ─────────────────────────────────────────────────────────────
+      case 'PROJECT_UPDATE_POSTED':
+      case 'PROJECT_STATUS_CHANGED': {
+        const updateId = req.body?.updateId;
+        if (!projectId || typeof projectId !== 'string') {
+          return res.status(400).json({ error: 'projectId is required.' });
+        }
+        if (type === 'PROJECT_UPDATE_POSTED' && (!updateId || typeof updateId !== 'string')) {
+          return res.status(400).json({ error: 'updateId is required.' });
+        }
+
+        const projectSnap = await db.collection('projects').doc(projectId).get();
+        if (!projectSnap.exists) return res.status(404).json({ error: 'Project not found.' });
+        const project = projectSnap.data() || {};
+
+        if (project.authorUid !== callerUid) {
+          const callerDoc = await db.collection('users').doc(callerUid).get();
+          if (callerDoc.data()?.isAdmin !== true) {
+            return res.status(403).json({ error: 'Only the project author or an admin can do this.' });
+          }
+        }
+        if (project.approvalStatus !== 'approved' || project.isSuspended) {
+          return res.status(200).json({ success: true, awarded: 0, reason: 'NOT_PUBLIC' });
+        }
+
+        // Claim the post first so retries and repeats can't post it twice
+        const threadRef = db.collection('discordThreads').doc(projectId);
+        const claimKey = type === 'PROJECT_UPDATE_POSTED' ? `update:${updateId}` : `status:${project.status}`;
+        const claimed = await db.runTransaction(async (tx: any) => {
+          const snap = await tx.get(threadRef);
+          const data = snap.exists ? snap.data() || {} : {};
+          if (type === 'PROJECT_UPDATE_POSTED') {
+            if ((data.postedUpdateIds || []).includes(updateId)) return false;
+            tx.set(threadRef, { postedUpdateIds: FieldValue.arrayUnion(updateId) }, { merge: true });
+          } else {
+            // The client reports only real changes; skip a stage that was already posted
+            if (data.lastStatus === project.status) return false;
+            tx.set(threadRef, { lastStatus: project.status || null }, { merge: true });
+          }
+          return true;
+        });
+        if (!claimed) {
+          return res.status(200).json({ success: true, awarded: 0, reason: 'ALREADY_POSTED', claimKey });
+        }
+
+        const authorSnap = project.authorUid ? await db.collection('users').doc(project.authorUid).get() : null;
+        const author = authorSnap?.data() || {};
+        const title = String(project.title || 'Untitled project');
+        const intro: DiscordEvent = {
+          kind: 'project_approved',
+          title,
+          slug: project.slug || null,
+          projectId,
+          author: String(author.displayName || project.displayName || project.studentName || 'A student'),
+          authorHandle: author.handle || null,
+          description: typeof project.description === 'string' ? project.description : undefined,
+        };
+
+        if (type === 'PROJECT_UPDATE_POSTED') {
+          const update = (Array.isArray(project.updates) ? project.updates : []).find((u: any) => u?.id === updateId);
+          if (!update) return res.status(404).json({ error: 'Update not found.' });
+          await postToProjectThread(
+            db,
+            {
+              kind: 'project_update',
+              title,
+              slug: project.slug || null,
+              projectId,
+              milestone: update.milestone || null,
+              content: String(update.content || ''),
+              imageUrl: update.imageUrl || null,
+            },
+            intro
+          );
+        } else {
+          await postToProjectThread(
+            db,
+            {
+              kind: 'project_status',
+              title,
+              slug: project.slug || null,
+              projectId,
+              statusLabel: STATUS_LABELS[project.status] || String(project.status || ''),
+            },
+            intro
+          );
+        }
+        return res.status(200).json({ success: true, awarded: 0 });
       }
 
       default:
