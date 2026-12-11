@@ -289,7 +289,7 @@ export const WritingDetailView: React.FC<WritingDetailViewProps> = ({
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && profile?.isAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center">
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
           <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up">
             <h3 className="text-lg font-bold text-red-600 dark:text-red-400 mb-2">Delete Writing?</h3>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-4">
@@ -307,7 +307,7 @@ export const WritingDetailView: React.FC<WritingDetailViewProps> = ({
 
       {/* Suspend/Restore Modal */}
       {showSuspendModal && profile?.isAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center">
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
           <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up">
             {writing.isSuspended ? (
               <>
