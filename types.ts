@@ -66,6 +66,8 @@ export interface Project {
   slug?: string;
   title: string;
   description: string;
+  /** Longer AI-drafted summary shown on the public project page. Older projects don't have one. */
+  summary?: string;
   studentName: string; // Legacy field for backward compatibility
   displayName?: string; // NEW: Auto-filled from user's displayName
   level: string;

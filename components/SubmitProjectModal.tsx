@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -32,6 +32,7 @@ import {
   fetchGitHubRepoReadmeSummary,
 } from '../services/githubService';
 import { useAuth } from '../contexts/AuthContext';
+import { generateProjectSummary } from '../services/geminiService';
 import { CONTRIBUTION_AREAS, ACADEMIC_LEVELS } from '../constants';
 import { useEscapeKey } from '../utils/useEscapeKey';
 
@@ -125,6 +126,12 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
   // Contributor UIDs matched when the repo was imported, so submit doesn't redo it.
   const [importedContributorUids, setImportedContributorUids] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // AI description drafting (server calls Gemini/Groq with the repo's README)
+  const [aiDrafting, setAiDrafting] = useState(false);
+  const [aiDrafted, setAiDrafted] = useState(false);
+  const [aiDraftError, setAiDraftError] = useState<string | null>(null);
+  const [aiSummary, setAiSummary] = useState<string | undefined>(undefined);
+  const descriptionTouchedRef = useRef(false);
 
   // Fetch full live repository catalog if user has connected GitHub
   useEffect(() => {
@@ -188,6 +195,30 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     );
   }, [userRepos, repoSearchQuery]);
 
+  // Ask the server to draft a description + summary from the repo's README.
+  // Best-effort: on any failure the user keeps the heuristic text and can edit by hand.
+  const draftWithAI = useCallback(async (repoUrl: string, hints?: { title?: string; techStack?: string }) => {
+    const parsed = parseGitHubRepoUrl(repoUrl);
+    if (!parsed) return;
+    setAiDrafting(true);
+    setAiDraftError(null);
+    try {
+      const { description, summary } = await generateProjectSummary({
+        repoFullName: `${parsed.owner}/${parsed.repo}`,
+        title: hints?.title ?? formData.title,
+        techStack: hints?.techStack ?? formData.techStack,
+      });
+      setFormData(prev => ({ ...prev, description }));
+      setAiSummary(summary);
+      setAiDrafted(true);
+    } catch (err: any) {
+      console.warn('AI description draft failed:', err);
+      setAiDraftError(err?.message || 'AI draft failed. You can write the description yourself.');
+    } finally {
+      setAiDrafting(false);
+    }
+  }, [formData.title, formData.techStack]);
+
   const handleImportFromGitHub = async (repoUrlOrFullName: string) => {
     if (!repoUrlOrFullName.trim()) return;
     setImportError(null);
@@ -233,6 +264,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
         deployedLink = readmeResult.demoUrl;
       }
 
+      const importedTechStack = techItems.length > 0 ? techItems.join(', ') : formData.techStack;
       setFormData((prev) => ({
         ...prev,
         title: prev.title || prettyTitle,
@@ -247,6 +279,13 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
       }));
       setTitleError('');
       setIsRepoSelectorOpen(false);
+      // Kick off an AI draft in the background — unless the user already typed their own.
+      if (!descriptionTouchedRef.current) {
+        void draftWithAI(repoSummary.htmlUrl || repoUrlOrFullName, {
+          title: formData.title || prettyTitle,
+          techStack: importedTechStack,
+        });
+      }
     } catch (err: any) {
       console.error('GitHub import failed:', err);
       setImportError(err?.message || 'Could not import repository from GitHub.');
@@ -375,6 +414,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
         contributionNeedsNote: openToContributions && contributionNeedsNote.trim() ? contributionNeedsNote.trim() : undefined,
         ...(finalGitHubMeta ? { githubMeta: finalGitHubMeta } : {}),
         ...(contributorUids.length > 0 ? { contributorUids } : {}),
+        ...(aiSummary ? { summary: aiSummary } : {}),
       });
 
       onClose();
@@ -389,6 +429,10 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    if (e.target.name === 'description') {
+      descriptionTouchedRef.current = true;
+      setAiDrafted(false);
+    }
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
@@ -629,8 +673,31 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
           </div>
 
           <div>
-            <label className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Description</label>
+            <div className="flex items-center justify-between mb-1.5 gap-3">
+              <label htmlFor="project-description" className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300">Description</label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (formData.description.trim() && !window.confirm('Replace your current description with an AI draft?')) return;
+                  void draftWithAI(formData.repoUrl);
+                }}
+                disabled={aiDrafting || !parseGitHubRepoUrl(formData.repoUrl)}
+                title={!parseGitHubRepoUrl(formData.repoUrl) ? 'Link a GitHub repo above first' : 'Draft a description from your README with AI'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-800/60 hover:bg-violet-100 dark:hover:bg-violet-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {aiDrafting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Drafting…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" /> {aiDrafted ? 'Redraft with AI' : 'Draft with AI'}
+                  </>
+                )}
+              </button>
+            </div>
             <textarea
+              id="project-description"
               required
               name="description"
               value={formData.description}
@@ -639,6 +706,14 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
               className={`${inputStyles} resize-none`}
               placeholder="Briefly describe what this project does and the problem it solves..."
             />
+            {aiDrafted && !aiDrafting && (
+              <p className="mt-1.5 flex items-center gap-1 text-[11px] text-violet-600 dark:text-violet-400">
+                <Sparkles className="w-3 h-3" /> Drafted by AI from your repo — edit freely.
+              </p>
+            )}
+            {aiDraftError && (
+              <p className="mt-1.5 text-[11px] text-red-600 dark:text-red-400">{aiDraftError}</p>
+            )}
           </div>
 
           <div>

@@ -92,12 +92,12 @@ const DOC_SECTIONS: DocSection[] = [
     title: 'Submitting and Managing Projects',
     category: 'Projects',
     icon: <FolderGit2 className="w-4 h-4" />,
-    summary: 'Walkthrough of the project submission form, GitHub auto-import, approval criteria, and Gemini AI insights.',
-    keywords: 'submit project github import tech stack contribution areas approval queue rejection criteria gemini ai insight',
+    summary: 'Walkthrough of the project submission form, GitHub auto-import, approval criteria, and AI insights & drafts.',
+    keywords: 'submit project github import tech stack contribution areas approval queue rejection criteria ai insight draft',
     subHeadings: [
       { id: 'projects-walkthrough', label: 'Submission Walkthrough' },
       { id: 'projects-rejection', label: 'What Gets Rejected' },
-      { id: 'projects-gemini', label: 'Gemini AI Project Insight' },
+      { id: 'projects-gemini', label: 'AI Insight & Drafts' },
     ],
   },
   {
@@ -1096,10 +1096,10 @@ export const DocsPage: React.FC = () => {
 
               <div id="projects-gemini" className="space-y-2 pt-2">
                 <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-                  Gemini AI Project Insight
+                  AI Project Insight &amp; Drafts
                 </h3>
                 <p>
-                  Every project detail page includes an on-demand <strong>AI Project Insight</strong> powered by Google Gemini (<code className="font-mono">/api/insight</code>). Clicking <strong>Generate AI Insight</strong> analyzes the project&rsquo;s title, description, category, and tech stack to return three structured sections:
+                  Every project detail page includes an on-demand <strong>AI Project Insight</strong> (<code className="font-mono">/api/insight</code>). Clicking <strong>Generate AI Insight</strong> analyzes the project&rsquo;s title, description, category, and tech stack to return three structured sections. The submission form can also <strong>Draft with AI</strong>: the server reads your repo&rsquo;s README and proposes a description (cards) and a longer summary (public page), both editable before you submit. AI calls run on Groq by default, falling back to Gemini.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200/80 dark:border-neutral-800">
@@ -1116,7 +1116,7 @@ export const DocsPage: React.FC = () => {
                   </div>
                 </div>
                 <Callout type="note" title="Advisory Feedback, Not a Grade">
-                  Gemini AI Project Insights are instant architectural feedback to help you improve your project presentation and roadmap. They do not affect your XP, rank, or lecturer grading.
+                  AI insights and drafts are advisory feedback to help you improve your project presentation and roadmap. They do not affect your XP, rank, or lecturer grading.
                 </Callout>
               </div>
             </ChapterShell>
@@ -2043,7 +2043,7 @@ git push -u origin feat/responsive-table`}
                   ['Authentication', 'Firebase Auth (Google OAuth, GitHub OAuth, Email/Password)'],
                   ['Database', 'Cloud Firestore with declarative security rules (firestore.rules)'],
                   ['Serverless API', 'Vercel Serverless Functions (/api/xp-event, /api/quest-check, /api/insight)'],
-                  ['AI & Media', 'Google Gemini (@google/genai) & Cloudinary unsigned image uploads'],
+                  ['AI & Media', 'Groq (default) or Google Gemini via @google/genai & Cloudinary unsigned image uploads'],
                   ['External APIs', 'GitHub REST v3 & GraphQL v4 APIs'],
                 ].map(([layer, tech]) => (
                   <div
@@ -2077,7 +2077,7 @@ git push -u origin feat/responsive-table`}
 │   Cloud Firestore & Auth      │ │      Vercel Serverless Functions      │
 │ • /users/{uid} (+subcols)     │ │ • /api/xp-event   (Admin SDK Ledger)  │
 │ • /projects/{projectId}       │ │ • /api/quest-check (GitHub Grader)    │
-│ • /writings/{writingId}       │ │ • /api/insight    (Gemini 2.5 Flash)  │
+│ • /writings/{writingId}       │ │ • /api/insight    (AI: Groq/Gemini)   │
 │ • /campaignSubmissions/{id}   │ └─────────────────┬─────────────────────┘
 │ • /xpLedger/{ledgerId}        │                   │
 │ • /payouts/{payoutId}         │                   ▼
@@ -2133,7 +2133,7 @@ npm install
 # VITE_FIREBASE_APP_ID
 # VITE_CLOUDINARY_CLOUD_NAME
 # VITE_CLOUDINARY_UPLOAD_PRESET
-# GEMINI_API_KEY
+# GROQ_API_KEY (preferred) or GEMINI_API_KEY
 # FIREBASE_SERVICE_ACCOUNT_KEY
 
 # 3. Start the Vite dev server and type-check build

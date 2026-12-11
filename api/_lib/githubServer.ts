@@ -211,3 +211,72 @@ export async function fetchServerGitHubBundle(params: {
     lastSyncedAt: new Date().toISOString(),
   };
 }
+
+export interface ServerRepoContext {
+  /** Raw README markdown (may be empty string when the repo has none), null when it could not be fetched. */
+  readme: string | null;
+  description: string | null;
+  language: string | null;
+  topics: string[];
+}
+
+const enc = encodeURIComponent;
+
+async function fetchReadmeRaw(headers: Record<string, string>, owner: string, repo: string): Promise<string | null> {
+  // Preferred path: the GitHub API with the raw media type.
+  try {
+    const res = await fetch(`${GITHUB_API_BASE}/repos/${enc(owner)}/${enc(repo)}/readme`, {
+      headers: { ...headers, Accept: 'application/vnd.github.raw+json' },
+    });
+    if (res.ok) {
+      const text = await res.text();
+      if (text.trim()) return text;
+    }
+  } catch {
+    // fall through to raw.githubusercontent.com
+  }
+
+  for (const branch of ['main', 'master', 'HEAD']) {
+    try {
+      const res = await fetch(`https://raw.githubusercontent.com/${enc(owner)}/${enc(repo)}/${branch}/README.md`);
+      if (res.ok) {
+        const text = await res.text();
+        if (text.trim()) return text;
+      }
+    } catch {
+      // try next branch
+    }
+  }
+  return null;
+}
+
+/**
+ * Fetch a public repo's README and basic metadata for AI description drafting.
+ * Never throws: individual failures degrade to nulls so the caller can still
+ * prompt the model with whatever it has.
+ */
+export async function fetchServerRepoContext(owner: string, repo: string): Promise<ServerRepoContext> {
+  const headers = buildHeaders(process.env.GITHUB_TOKEN);
+
+  const [metaResult, readme] = await Promise.all([
+    (async () => {
+      try {
+        const res = await fetch(`${GITHUB_API_BASE}/repos/${enc(owner)}/${enc(repo)}`, { headers });
+        if (!res.ok) return null;
+        return (await res.json()) as any;
+      } catch {
+        return null;
+      }
+    })(),
+    fetchReadmeRaw(headers, owner, repo),
+  ]);
+
+  return {
+    readme,
+    description: typeof metaResult?.description === 'string' && metaResult.description.trim() ? metaResult.description.trim() : null,
+    language: typeof metaResult?.language === 'string' ? metaResult.language : null,
+    topics: Array.isArray(metaResult?.topics)
+      ? metaResult.topics.filter((t: unknown): t is string => typeof t === 'string').slice(0, 10)
+      : [],
+  };
+}

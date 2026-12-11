@@ -736,6 +736,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               )}
             </div>
             <p className="text-[15px] text-neutral-700 dark:text-neutral-300 whitespace-pre-line leading-relaxed">{project.description}</p>
+            {project.summary && (
+              <div className="mt-4 rounded-xl border border-violet-200/70 dark:border-violet-900/50 bg-violet-50/60 dark:bg-violet-500/5 px-4 py-3">
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-violet-500" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">AI Summary</span>
+                </div>
+                <p className="text-[13px] text-neutral-700 dark:text-neutral-300 leading-relaxed">{project.summary}</p>
+              </div>
+            )}
           </div>
 
           {/* Build Journey Timeline */}
