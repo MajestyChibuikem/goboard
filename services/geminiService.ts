@@ -3,11 +3,14 @@ import { auth } from "./firebase";
 
 export const generateProjectInsight = async (project: Project): Promise<GeminiInsight> => {
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      headers.Authorization = `Bearer ${await currentUser.getIdToken()}`;
+    }
     const response = await fetch('/api/insight', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({
         title: project.title,
         description: project.description,
@@ -18,12 +21,17 @@ export const generateProjectInsight = async (project: Project): Promise<GeminiIn
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
-      throw new Error(err.error || `HTTP ${response.status}`);
+      const error = new Error(err.error || `HTTP ${response.status}`) as Error & { status?: number };
+      error.status = response.status;
+      throw error;
     }
 
     const data = await response.json();
     return data as GeminiInsight;
-  } catch (error) {
+  } catch (error: any) {
+    // Auth/rate-limit failures must surface to the caller so the UI can say so,
+    // instead of silently showing the canned fallback.
+    if (error?.status === 401 || error?.status === 429) throw error;
     console.error("Gemini Insight Error:", error);
     return {
       review: "Our AI analyst is currently offline. Great job on the project though!",

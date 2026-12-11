@@ -110,6 +110,15 @@ export default async function handler(req: any, res: any) {
     return handleDescribe(req, res, body);
   }
 
+  // The generic insight also calls a paid LLM, so it requires a signed-in user too.
+  const { verifyAuth, AuthError } = await import('./_lib/admin.js');
+  try {
+    await verifyAuth(req);
+  } catch (err: any) {
+    const status = err instanceof AuthError ? err.status : err?.status || 401;
+    return res.status(status).json({ error: 'Sign in to generate an AI insight.' });
+  }
+
   if (!resolveAiProvider()) {
     return res.status(500).json({
       error: 'No AI provider is configured on the server. Set GROQ_API_KEY or GEMINI_API_KEY.'

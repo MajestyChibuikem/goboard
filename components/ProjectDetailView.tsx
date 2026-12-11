@@ -133,10 +133,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     .slice(0, 3);
 
   const handleGenerateInsight = async () => {
+    if (!user) {
+      toast('Sign in to get AI insights on this project.', 'info');
+      return;
+    }
     setLoadingInsight(true);
-    const data = await generateProjectInsight(project);
-    setInsight(data);
-    setLoadingInsight(false);
+    try {
+      const data = await generateProjectInsight(project);
+      setInsight(data);
+    } catch (err: any) {
+      toast(err?.message || 'Could not generate an insight right now.', 'error');
+    } finally {
+      setLoadingInsight(false);
+    }
   };
 
   const authorUid = (project as any).authorUid as string | undefined;
