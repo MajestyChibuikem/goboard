@@ -332,6 +332,8 @@ export interface GitHubCommitItem {
   authorAvatarUrl?: string;
   date: string;
   htmlUrl: string;
+  /** Number of parent commits; 2 or more means a merge commit. */
+  parentCount?: number;
 }
 
 export interface GitHubLanguageStat {

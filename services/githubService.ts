@@ -716,6 +716,44 @@ export async function fetchRepoPullRequests(
 const repoCommitsCache = new Map<string, { timestamp: number; commits: GitHubCommitItem[]; hasMore?: boolean }>();
 const COMMITS_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 
+// The newest page is also kept in localStorage, so a project opened again shows its
+// commits at once while a fresh copy loads, instead of waiting ~2s for GitHub.
+const SAVED_COMMITS_PREFIX = 'goboard_commits:';
+const SAVED_COMMITS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function savedCommitsKey(owner: string, repo: string, size: number) {
+  return `${SAVED_COMMITS_PREFIX}${owner.toLowerCase()}/${repo.toLowerCase()}:${size}`;
+}
+
+function saveCommitsPage(owner: string, repo: string, size: number, page: RepoCommitsPage) {
+  try {
+    localStorage.setItem(savedCommitsKey(owner, repo, size), JSON.stringify({ at: Date.now(), ...page }));
+  } catch {
+    // Storage full or blocked (private browsing): the in-memory cache still works
+  }
+}
+
+/**
+ * The newest page of commits saved from an earlier visit, or null. Synchronous, so the
+ * timeline can show it on its first render; call fetchRepoCommitsPage to refresh.
+ */
+export function peekSavedRepoCommits(repoUrl: string, perPage: number = 30): RepoCommitsPage | null {
+  const parsed = parseGitHubRepoUrl(repoUrl);
+  if (!parsed) return null;
+  const size = Math.max(1, Math.min(perPage, 100));
+  const memo = repoCommitsCache.get(`${parsed.owner.toLowerCase()}/${parsed.repo.toLowerCase()}:p1:${size}`);
+  if (memo) return { commits: memo.commits, hasMore: !!memo.hasMore };
+  try {
+    const raw = localStorage.getItem(savedCommitsKey(parsed.owner, parsed.repo, size));
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved || !Array.isArray(saved.commits) || Date.now() - Number(saved.at) > SAVED_COMMITS_MAX_AGE_MS) return null;
+    return { commits: saved.commits, hasMore: !!saved.hasMore };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetches recent commits for a public GitHub repository.
  * Useful for displaying live git activity alongside or as project build journey updates.
@@ -737,6 +775,7 @@ function mapGitHubCommit(c: any, owner: string, repo: string): GitHubCommitItem 
     authorAvatarUrl: c.author?.avatar_url || undefined,
     date: c.commit?.author?.date || c.commit?.committer?.date || new Date().toISOString(),
     htmlUrl: c.html_url || `https://github.com/${owner}/${repo}/commit/${sha}`,
+    ...(Array.isArray(c.parents) && { parentCount: c.parents.length }),
   };
 }
 
@@ -786,6 +825,7 @@ export async function fetchRepoCommitsPage(
     const hasMore = /rel="next"/.test(res.headers.get('link') || '');
 
     repoCommitsCache.set(cacheKey, { timestamp: Date.now(), commits, hasMore });
+    if (pageNum === 1) saveCommitsPage(owner, repo, size, { commits, hasMore });
     return { commits, hasMore };
   } catch (err) {
     console.warn('fetchRepoCommitsPage failed:', err);
