@@ -22,6 +22,15 @@ export type DiscordEvent =
   | { kind: 'project_update'; title: string; slug?: string | null; projectId: string; milestone?: string | null; content: string; imageUrl?: string | null }
   | { kind: 'project_status'; title: string; slug?: string | null; projectId: string; statusLabel: string }
   | {
+      kind: 'commit_digest';
+      title: string;
+      slug?: string | null;
+      projectId: string;
+      repoUrl: string;
+      window: string;
+      commits: { shortSha: string; message: string; author: string; url: string }[];
+    }
+  | {
       kind: 'project_comment';
       title: string;
       slug?: string | null;
@@ -115,6 +124,21 @@ export function buildDiscordMessage(event: DiscordEvent): Record<string, unknown
       if (event.imageUrl && /^https:\/\//.test(event.imageUrl)) embed.image = { url: event.imageUrl };
       break;
     }
+    case 'commit_digest': {
+      const shown = event.commits.slice(-10);
+      const lines = shown.map((c) => {
+        const sha = c.url ? `[\`${c.shortSha}\`](${c.url})` : `\`${c.shortSha}\``;
+        return `${sha} ${escapeDiscord(c.message, 100)} · ${escapeDiscord(c.author, 40)}`;
+      });
+      if (event.commits.length > shown.length) lines.unshift(`…and ${event.commits.length - shown.length} earlier`);
+      embed = {
+        title: `🔨 ${event.commits.length} new commit${event.commits.length === 1 ? '' : 's'} ${escapeDiscord(event.window, 40)}`,
+        url: `${event.repoUrl.replace(/\/+$/, '')}/commits`,
+        description: lines.join('\n'),
+        color: COLORS.update,
+      };
+      break;
+    }
     case 'project_comment':
       embed = {
         // No profile link: anonymous comments must stay anonymous
@@ -176,7 +200,7 @@ export async function postToDiscord(event: DiscordEvent): Promise<void> {
 
 // ─── Project threads in the forum channel ───
 
-type ProjectThreadEvent = Extract<DiscordEvent, { kind: 'project_approved' | 'project_update' | 'project_status' | 'project_comment' }>;
+type ProjectThreadEvent = Extract<DiscordEvent, { kind: 'project_approved' | 'project_update' | 'project_status' | 'project_comment' | 'commit_digest' }>;
 
 /** Forum post titles max out at 100 characters. */
 export function projectThreadName(title: string): string {

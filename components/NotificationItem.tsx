@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, X, MessageCircle, AtSign, ArrowDownRight, Trophy, ShieldCheck, Coins, Info, GitPullRequest, Handshake, Bookmark, Flag } from 'lucide-react';
+import { Check, X, MessageCircle, AtSign, ArrowDownRight, Trophy, ShieldCheck, Coins, Info, GitPullRequest, Handshake, Bookmark, Flag, GitCommit } from 'lucide-react';
 import { Notification } from '../types';
 
 interface NotificationItemProps {
@@ -40,6 +40,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         return <Bookmark className="w-4 h-4 text-blue-600" />;
       case 'project_status':
         return <Flag className="w-4 h-4 text-emerald-600" />;
+      case 'commit_digest':
+        return <GitCommit className="w-4 h-4 text-violet-600" />;
       default:
         return <MessageCircle className="w-4 h-4 text-neutral-600" />;
     }
@@ -75,6 +77,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         return 'Favourite Updated';
       case 'project_status':
         return 'Favourite Changed Stage';
+      case 'commit_digest':
+        return 'New Commits';
       default:
         return 'Notification';
     }

@@ -127,6 +127,10 @@ rules_version = '2';
 //   - threadId: string, title: string, createdAt: string
 //   - postedUpdateIds: list of strings, lastStatus: string
 //
+// Collection: /commitDigests/{projectId}  (server-only: no client rules)
+// When api/commit-digest last checked the project's repo.
+//   - lastCheckedAt: string, lastCommitSha: string
+//
 // Collection: /examPapers/{paperId}
 // Fields:
 //   - courseCode: string
