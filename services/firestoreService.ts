@@ -1046,28 +1046,6 @@ export function subscribeToPendingProjects(callback: (projects: Project[]) => vo
 
 // ─── XP ───
 
-export const XP_VALUES = {
-  SUBMIT_PROJECT: 50,
-  PROJECT_APPROVED: 50,
-  RECEIVE_VOTE: 3,
-  LEAVE_COMMENT: 3,
-  RECEIVE_COMMENT: 5,
-  FIRST_PROJECT: 100,
-  VOTE_MILESTONE_10: 25,
-  VOTE_MILESTONE_50: 75,
-  LOGIN_STREAK: 10,
-  GITHUB_ACTIVE_DAY: 15,
-  GITHUB_REPO_CONTRIBUTION: 30,
-  COMMENT_XP_DAILY_CAP: 25,
-  MIN_VOTES_FOR_XP: 3,
-  MIN_ACCOUNT_AGE_DAYS: 7,
-} as const;
-
-// Deprecated legacy shim - XP awards are now server-authoritative via reportXpEvent
-export async function awardXP(userId: string, amount: number, action?: string) {
-  console.warn('awardXP is deprecated. All XP awards are server-authoritative via reportXpEvent.');
-}
-
 // ─── Comment XP ───
 
 export async function awardCommentXP(
