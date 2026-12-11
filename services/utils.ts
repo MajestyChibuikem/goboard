@@ -17,6 +17,11 @@ export const generateAnonymousName = (): string => {
   return `${adj}${noun}_${num}`;
 };
 
+const ANONYMOUS_NAME = new RegExp(`^(${ADJECTIVES.join('|')})(${NOUNS.join('|')})_\\d{1,3}$`);
+
+/** True for names made by generateAnonymousName, e.g. "SwiftFalcon_42". */
+export const isAnonymousName = (name?: string | null): boolean => ANONYMOUS_NAME.test(String(name || ''));
+
 export const formatDate = (dateString: string): string => {
   const options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
   return new Date(dateString).toLocaleDateString('en-US', options);

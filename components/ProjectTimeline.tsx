@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ProjectUpdate, ProjectStatus, GitHubCommitItem, Comment } from '../types';
-import { CommitComments } from './CommitComments';
+import { ItemDiscussion } from './ItemDiscussion';
+import { buildThreads, targetKey, countComments } from '../utils/threads';
 import { formatDate } from '../services/utils';
 import { STATUS_CONFIG } from '../constants';
 import { fetchRepoCommitsPage, peekSavedRepoCommits, parseGitHubRepoUrl } from '../services/githubService';
@@ -26,11 +27,13 @@ interface ProjectTimelineProps {
   status: ProjectStatus;
   onAddUpdate?: (update: Omit<ProjectUpdate, 'id' | 'date'>) => void;
   repoUrl?: string;
-  /** Project comments; with onAddComment, each commit gets its own discussion. */
+  /** Project comments; with onAddComment, each update, commit and PR gets its own threads. */
   comments?: Comment[];
   onAddComment?: (comment: Comment) => void;
   onRequireAuth?: () => void;
   onProfileClick?: (uid: string) => void;
+  /** Which commits are loaded, so the comments section can show discussions of the others. */
+  onCommitsChange?: (state: { loaded: boolean; shas: string[] }) => void;
 }
 
 type TimelineFilter = 'all' | 'updates' | 'commits';
@@ -44,6 +47,8 @@ interface UnifiedTimelineEntry {
   id: string;
   kind: EntryKind;
   date: string;
+  /** For updates: the update's own id (comments point at it). */
+  updateId?: string;
   milestone?: string;
   /** An update's text, or a commit's first line, or a merged PR's title. */
   content: string;
@@ -72,9 +77,17 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
   onAddComment,
   onRequireAuth,
   onProfileClick,
+  onCommitsChange,
 }) => {
-  const [openCommitSha, setOpenCommitSha] = useState<string | null>(null);
-  const commitCommentCount = (sha: string) => comments.filter(c => c.parentCommit?.sha === sha).length;
+  // Which entry's discussion is open
+  const [openDiscussion, setOpenDiscussion] = useState<string | null>(null);
+  const threadsByTarget = useMemo(() => buildThreads(comments), [comments]);
+  const threadsFor = (entry: UnifiedTimelineEntry) =>
+    threadsByTarget.get(
+      entry.kind === 'update'
+        ? targetKey({ kind: 'update', updateId: entry.updateId! })
+        : targetKey({ kind: 'commit', sha: entry.sha! })
+    ) || [];
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
   useEscapeKey(() => setExpandedImage(null), expandedImage !== null);
   const [showAll, setShowAll] = useState(false);
@@ -125,6 +138,10 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
     };
   }, [repoUrl]);
 
+  useEffect(() => {
+    onCommitsChange?.({ loaded: !loadingCommits, shas: gitCommits.map((c) => c.sha) });
+  }, [gitCommits, loadingCommits, onCommitsChange]);
+
   const loadOlderCommits = async () => {
     if (!repoUrl || loadingMoreCommits) return;
     setLoadingMoreCommits(true);
@@ -147,6 +164,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
   const manualEntries: UnifiedTimelineEntry[] = updates.map((u) => ({
     id: `manual-${u.id}`,
     kind: 'update',
+    updateId: u.id,
     date: u.date,
     milestone: u.milestone,
     content: u.content,
@@ -356,8 +374,16 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
           <div className="space-y-0">
             {displayedEntries.map((entry) => {
               const isGit = entry.kind !== 'update';
-              const commentCount = isGit && entry.sha ? commitCommentCount(entry.sha) : 0;
-              const commentsOpen = isGit && openCommitSha === entry.sha;
+              const canDiscuss = !!onAddComment && (isGit ? !!entry.sha : !!entry.updateId);
+              const threads = canDiscuss ? threadsFor(entry) : [];
+              const commentCount = countComments(threads);
+              const commentsOpen = canDiscuss && openDiscussion === entry.id;
+              const accent =
+                entry.kind === 'commit'
+                  ? 'text-violet-700 dark:text-violet-300'
+                  : entry.kind === 'pr'
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-sky-700 dark:text-sky-300';
               return (
                 <div key={entry.id} className="relative flex gap-4 pb-7 last:pb-0">
                   {/* Node Icon */}
@@ -465,18 +491,16 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                       </button>
                     )}
 
-                    {/* Timestamp, and the commit's or PR's comment toggle */}
+                    {/* Timestamp, and the entry's discussion toggle */}
                     <div className="flex items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
                       <span>{formatDate(entry.date)}</span>
-                      {isGit && entry.sha && onAddComment && (
+                      {canDiscuss && (
                         <button
                           type="button"
-                          onClick={() => setOpenCommitSha(commentsOpen ? null : entry.sha!)}
+                          onClick={() => setOpenDiscussion(commentsOpen ? null : entry.id)}
                           aria-expanded={commentsOpen}
                           className={`inline-flex items-center gap-1 font-medium transition-colors cursor-pointer ${
-                            commentsOpen || commentCount > 0
-                              ? 'text-violet-700 dark:text-violet-300'
-                              : 'hover:text-neutral-800 dark:hover:text-neutral-200'
+                            commentsOpen || commentCount > 0 ? accent : 'hover:text-neutral-800 dark:hover:text-neutral-200'
                           }`}
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
@@ -485,15 +509,23 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                       )}
                     </div>
 
-                    {isGit && entry.sha && onAddComment && commentsOpen && (
-                      <CommitComments
-                        commit={{
-                          sha: entry.sha,
-                          shortSha: entry.shortSha || entry.sha.slice(0, 7),
-                          message: (entry.kind === 'pr' ? `PR #${entry.pr!.number}: ${entry.content}` : entry.content).slice(0, 140),
-                        }}
-                        comments={comments}
-                        onAddComment={onAddComment}
+                    {commentsOpen && (
+                      <ItemDiscussion
+                        target={
+                          isGit
+                            ? {
+                                kind: 'commit',
+                                commit: {
+                                  sha: entry.sha!,
+                                  shortSha: entry.shortSha || entry.sha!.slice(0, 7),
+                                  message: (entry.kind === 'pr' ? `PR #${entry.pr!.number}: ${entry.content}` : entry.content).slice(0, 140),
+                                },
+                                label: entry.kind === 'pr' ? `PR #${entry.pr!.number}` : `commit ${entry.shortSha}`,
+                              }
+                            : { kind: 'update', updateId: entry.updateId!, label: entry.milestone ? `the milestone ${entry.milestone}` : 'this update' }
+                        }
+                        threads={threads}
+                        onAddComment={onAddComment!}
                         onRequireAuth={onRequireAuth || (() => {})}
                         onProfileClick={onProfileClick}
                       />
@@ -524,12 +556,13 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
             >
               {showAll ? (
                 <>
-                  <ChevronUp className="w-3.5 h-3.5" /> Show fewer updates
+                  <ChevronUp className="w-3.5 h-3.5" /> Show fewer
                 </>
               ) : (
                 <>
-                  <ChevronDown className="w-3.5 h-3.5" /> Show {filteredEntries.length - INITIAL_DISPLAY_COUNT} older update
-                  {filteredEntries.length - INITIAL_DISPLAY_COUNT !== 1 ? 's' : ''}
+                  <ChevronDown className="w-3.5 h-3.5" /> Show {filteredEntries.length - INITIAL_DISPLAY_COUNT} older{' '}
+                  {filter === 'updates' ? 'update' : filter === 'commits' ? 'commit' : 'entr'}
+                  {filteredEntries.length - INITIAL_DISPLAY_COUNT !== 1 ? (filter === 'all' ? 'ies' : 's') : filter === 'all' ? 'y' : ''}
                 </>
               )}
             </button>

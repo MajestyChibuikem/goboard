@@ -700,6 +700,8 @@ export async function addComment(projectId: string, comment: Comment) {
       ...(comment.parentUpdateId && { parentUpdateId: comment.parentUpdateId }),
       message: comment.parentCommit
         ? `${comment.author} commented on commit ${comment.parentCommit.shortSha}`
+        : comment.parentUpdateId
+        ? `${comment.author} commented on your update`
         : `${comment.author} commented on your project`,
       previewText: comment.content.substring(0, 100),
       viewedAt: null,

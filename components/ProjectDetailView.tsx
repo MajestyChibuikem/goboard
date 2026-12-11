@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getRejectionDocsPath } from '../shared/rejectionReasons';
 import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem } from '../types';
@@ -157,6 +157,18 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       setResubmitting(false);
     }
   };
+
+  // Which discussions the Build Journey shows; the comments section shows the rest.
+  // Until commits have loaded, commit discussions count as shown, so they don't flash.
+  const [timelineCommits, setTimelineCommits] = useState<{ loaded: boolean; shas: string[] }>({ loaded: false, shas: [] });
+  const shownInTimeline = useCallback(
+    (key: string) => {
+      if (key.startsWith('update:')) return project.updates.some((u) => `update:${u.id}` === key);
+      if (key.startsWith('commit:')) return !timelineCommits.loaded || timelineCommits.shas.includes(key.slice('commit:'.length));
+      return false;
+    },
+    [project.updates, timelineCommits]
+  );
 
   const handleAddComment = async (newComment: Comment) => {
     // Optimistic update
@@ -747,6 +759,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             onAddComment={handleAddComment}
             onRequireAuth={onRequireAuth}
             onProfileClick={onProfileClick}
+            onCommitsChange={setTimelineCommits}
           />
 
           {/* Add Update Form */}
@@ -805,7 +818,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             onRequireAuth={onRequireAuth}
             onProfileClick={onProfileClick}
             updates={project.updates}
-            projectId={project.id}
+            shownInTimeline={shownInTimeline}
           />
 
           {/* Similar Projects */}
