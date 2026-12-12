@@ -1,0 +1,255 @@
+import React from 'react';
+import {
+  BookOpen,
+  Sparkles,
+  Trophy,
+  GitPullRequest,
+  GitCommit,
+  Coins,
+  HelpCircle,
+  Shield,
+  Terminal,
+  UserCheck,
+  FolderGit2,
+  BarChart3,
+  GitBranch,
+  Megaphone,
+  Feather,
+  GraduationCap,
+  Lock,
+  Cpu,
+  ListOrdered,
+} from 'lucide-react';
+
+// The docs chapters: titles, numbers, search keywords and sub-headings (moved out of DocsPage.tsx).
+export interface SubHeading {
+  id: string;
+  label: string;
+}
+
+export interface DocSection {
+  id: string;
+  number: string;
+  title: string;
+  category: string;
+  icon: React.ReactNode;
+  summary: string;
+  keywords: string;
+  subHeadings?: SubHeading[];
+}
+
+export const DOC_SECTIONS: DocSection[] = [
+  {
+    id: 'overview',
+    number: '01',
+    title: 'Welcome and Overview',
+    category: 'Foundation',
+    icon: <BookOpen className="w-4 h-4" />,
+    summary: 'Mission, healthy peer competition, and who GoBoard is built for at Godfrey Okoye University.',
+    keywords: 'welcome overview mission healthy competition students lecturers faculty university proof of work',
+    subHeadings: [
+      { id: 'overview-pillars', label: 'Core Pillars' },
+      { id: 'overview-competition', label: 'Why GoBoard Works' },
+      { id: 'overview-audience', label: 'Who GoBoard Is For' },
+    ],
+  },
+  {
+    id: 'getting-started',
+    number: '02',
+    title: 'Account Setup and Student Verification',
+    category: 'Foundation',
+    icon: <UserCheck className="w-4 h-4" />,
+    summary: 'Sign in, complete onboarding, link GitHub for 5,000/hr API limits, and verify your GoUni Student ID.',
+    keywords: 'account setup onboarding github oauth rate limit 5000 student id verification pending verified rejected bank details',
+    subHeadings: [
+      { id: 'setup-steps', label: 'Step-by-Step Setup' },
+      { id: 'setup-verification', label: 'Student ID Verification' },
+      { id: 'setup-statuses', label: 'Verification Statuses' },
+    ],
+  },
+  {
+    id: 'projects',
+    number: '03',
+    title: 'Submitting and Managing Projects',
+    category: 'Projects',
+    icon: <FolderGit2 className="w-4 h-4" />,
+    summary: 'Walkthrough of the project submission form, GitHub auto-import, approval criteria, and AI insights & drafts.',
+    keywords: 'submit project github import tech stack contribution areas approval queue rejection criteria ai insight draft',
+    subHeadings: [
+      { id: 'projects-walkthrough', label: 'Submission Walkthrough' },
+      { id: 'projects-rejection', label: 'What Gets Rejected' },
+      { id: 'projects-gemini', label: 'AI Insight & Drafts' },
+    ],
+  },
+  {
+    id: 'xp-system',
+    number: '04',
+    title: 'XP, Ranks and the XP Ledger',
+    category: 'Progression',
+    icon: <Sparkles className="w-4 h-4" />,
+    summary: 'Canonical XP reward table, builder rank thresholds, idempotent ledger protection, and fair play rules.',
+    keywords: 'xp points ranks freshman coder rising dev code ninja campus builder legend hall of fame idempotent ledger anti-cheat',
+    subHeadings: [
+      { id: 'xp-table', label: 'Verified XP Table' },
+      { id: 'xp-ranks', label: 'Builder Ranks' },
+      { id: 'xp-level-fast', label: 'How to Level Up Fast' },
+      { id: 'xp-ledger', label: 'Idempotent XP Ledger' },
+    ],
+  },
+  {
+    id: 'leaderboard',
+    number: '05',
+    title: 'Leaderboard and Healthy Competition',
+    category: 'Progression',
+    icon: <BarChart3 className="w-4 h-4" />,
+    summary: 'How Top XP and 30-day GitHub Builders rankings work, tie-breaking rules, and community standards.',
+    keywords: 'leaderboard top xp github builders 30d active coding days commits stars tie breaker public profile',
+  },
+  {
+    id: 'git-primer',
+    number: '06',
+    title: 'Git and GitHub Primer',
+    category: 'Developer Skills',
+    icon: <GitBranch className="w-4 h-4" />,
+    summary: 'Beginner-friendly guide to Git version control, daily commands, .gitignore safety, and fixing merge conflicts.',
+    keywords: 'git github primer repository commit branch clone fork push pull merge conflict gitignore secrets',
+    subHeadings: [
+      { id: 'git-terms', label: 'Key Terms' },
+      { id: 'git-commands', label: 'Setup & Everyday Loop' },
+      { id: 'git-safety', label: '.gitignore & Commit Style' },
+      { id: 'git-problems', label: 'Common Problems' },
+    ],
+  },
+  {
+    id: 'terminal',
+    number: '07',
+    title: 'Terminal Basics',
+    category: 'Developer Skills',
+    icon: <Terminal className="w-4 h-4" />,
+    summary: 'Essential UNIX shell commands, file permissions, and writing executable Bash scripts.',
+    keywords: 'terminal bash shell pwd ls cd mkdir touch cat cp mv rm chmod shebang script',
+  },
+  {
+    id: 'quests-grader',
+    number: '08',
+    title: 'Genesis Quests and Grader',
+    category: 'Challenges',
+    icon: <Trophy className="w-4 h-4" />,
+    summary: 'Hands-on Git and Bash quests, automated GitHub repository grading, and troubleshooting failed checks.',
+    keywords: 'genesis quests grader baby steps goquests 0x00 shell basics check progress troubleshooting',
+    subHeadings: [
+      { id: 'quests-overview', label: 'Quest Overview Table' },
+      { id: 'quests-walkthroughs', label: 'Quest Specifications' },
+      { id: 'quests-troubleshooting', label: 'Troubleshooting Failed Checks' },
+    ],
+  },
+  {
+    id: 'pr-collaboration',
+    number: '09',
+    title: 'Open-Source and PR Guide',
+    category: 'Collaboration',
+    icon: <GitPullRequest className="w-4 h-4" />,
+    summary: 'Finding projects open to contributions, forking, topic branches, and pull request etiquette.',
+    keywords: 'open source pull request pr collaboration fork branch review etiquette contributors',
+  },
+  {
+    id: 'git-commits',
+    number: '10',
+    title: 'Commits as Live Updates and Build Journey',
+    category: 'Features',
+    icon: <GitCommit className="w-4 h-4" />,
+    summary: 'Unified project timelines combining manual Build Journey milestones with live GitHub commit history.',
+    keywords: 'git commits live updates build journey milestones timeline filters rate limits caching',
+  },
+  {
+    id: 'campaigns',
+    number: '11',
+    title: 'Campaigns',
+    category: 'Challenges',
+    icon: <Megaphone className="w-4 h-4" />,
+    summary: 'Campus-wide design and engineering sprints, published in the Campaign Hub. Season 1 opened with the GoUni Prayer Book Redesign.',
+    keywords: 'campaigns gouni prayer book redesign 100 xp solo duo figma google drive readme pitch rubric',
+    subHeadings: [
+      { id: 'campaigns-prayerbook', label: 'GoUni Prayer Book Redesign' },
+      { id: 'campaigns-submission', label: 'What to Submit' },
+      { id: 'campaigns-rubric', label: '100-Point Judging Rubric' },
+    ],
+  },
+  {
+    id: 'gocoins-economy',
+    number: '12',
+    title: 'GoCoins and Student Wallet',
+    category: 'Economy',
+    icon: <Coins className="w-4 h-4" />,
+    summary: 'How GoCoins work, configuring your student wallet, ID verification, and end-of-season Naira payouts.',
+    keywords: 'gocoins student wallet payday naira bank transfer verification payout',
+  },
+  {
+    id: 'lit-club',
+    number: '13',
+    title: 'Lit Club',
+    category: 'Community',
+    icon: <Feather className="w-4 h-4" />,
+    summary: 'Campus creative and technical writing showcase for short stories, poetry, and essays across all faculties.',
+    keywords: 'lit club literature writing short stories poems essays non-cs students xp approval',
+  },
+  {
+    id: 'lecturers',
+    number: '14',
+    title: 'For Lecturers and Faculty',
+    category: 'Academic',
+    icon: <GraduationCap className="w-4 h-4" />,
+    summary: 'Using GoBoard to verify coursework repositories, inspect commit authorship in group projects, and sponsor campaigns.',
+    keywords: 'lecturers faculty hod dean final year project coursework github verification group contribution',
+  },
+  {
+    id: 'admins',
+    number: '15',
+    title: 'Admin Guide',
+    category: 'Operations',
+    icon: <Shield className="w-4 h-4" />,
+    summary: 'Reference for student moderators and faculty admins managing queues, ID verification, payouts, and XP audits.',
+    keywords: 'admin guide moderation project queue student id verification payday xp history reconcile',
+  },
+  {
+    id: 'privacy',
+    number: '16',
+    title: 'Privacy, Security and Data',
+    category: 'Trust & Safety',
+    icon: <Lock className="w-4 h-4" />,
+    summary: 'What data GoBoard stores, who can view sensitive fields, Firestore security rules, and data deletion requests.',
+    keywords: 'privacy security data firestore rules student id visibility bank details deletion analytics tracking do not track visits',
+  },
+  {
+    id: 'technical',
+    number: '17',
+    title: 'Technical Overview and Contributing',
+    category: 'Engineering',
+    icon: <Cpu className="w-4 h-4" />,
+    summary: 'GoBoard system architecture, React 19 + Firebase + Vercel stack, Firestore schema, and local development setup.',
+    keywords: 'technical overview contributing architecture react typescript tailwind firebase firestore vercel setup',
+    subHeadings: [
+      { id: 'tech-architecture', label: 'System Architecture' },
+      { id: 'tech-collections', label: 'Firestore Collections' },
+      { id: 'tech-setup', label: 'Local Setup' },
+    ],
+  },
+  {
+    id: 'faq',
+    number: '18',
+    title: 'FAQ and Troubleshooting',
+    category: 'Support',
+    icon: <HelpCircle className="w-4 h-4" />,
+    summary: 'Direct answers to common questions on XP sync, private repos, ID rejection, bank updates, and browser support.',
+    keywords: 'faq troubleshooting private repo id rejected bank details disconnect github rate limit queue bug report',
+  },
+  {
+    id: 'glossary',
+    number: '19',
+    title: 'Glossary and Changelog',
+    category: 'Reference',
+    icon: <ListOrdered className="w-4 h-4" />,
+    summary: 'Definitions of platform and Git terms alongside the dated GoBoard release changelog.',
+    keywords: 'glossary changelog definitions xp rank ledger quest grader pr fork branch build journey gocoins',
+  },
+];
