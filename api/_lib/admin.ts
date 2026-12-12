@@ -189,6 +189,8 @@ export interface VerifiedToken {
   email?: string;
   signInProvider?: string;
   identities: Record<string, string[]>;
+  /** True when the token carries the `admin: true` custom claim (set by scripts/set-admin.ts). */
+  admin: boolean;
 }
 
 type CertFetcher = () => Promise<Record<string, string>>;
@@ -314,6 +316,7 @@ export async function verifyIdToken(
   const firebaseData = payload.firebase || {};
   return {
     uid: payload.sub,
+    admin: payload.admin === true,
     email: typeof payload.email === 'string' ? payload.email : undefined,
     signInProvider: firebaseData.sign_in_provider,
     identities:
@@ -336,4 +339,21 @@ export async function verifyAuth(req: any): Promise<VerifiedToken> {
 export function getVerifiedGitHubId(token: VerifiedToken): string | null {
   const ids = token.identities?.['github.com'];
   return Array.isArray(ids) && ids.length > 0 ? String(ids[0]) : null;
+}
+
+/**
+ * Whether the signed-in caller is an admin: the `admin: true` claim on their login
+ * token (no database read), or, until every admin has the claim, `isAdmin: true` on
+ * users/{uid}. Pass the caller's user document if it's already been read.
+ * scripts/set-admin.ts sets both together.
+ */
+export async function isAdminCaller(
+  token: VerifiedToken,
+  db: Firestore,
+  callerData?: Record<string, any> | null
+): Promise<boolean> {
+  if (token.admin) return true;
+  if (callerData !== undefined) return callerData?.isAdmin === true;
+  const snap = await db.collection('users').doc(token.uid).get();
+  return snap.exists && snap.data()?.isAdmin === true;
 }

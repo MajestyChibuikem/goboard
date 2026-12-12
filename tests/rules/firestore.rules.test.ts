@@ -453,6 +453,25 @@ async function seedCampaign(over: Record<string, unknown> = {}) {
   });
 }
 
+describe('admin claim', () => {
+  // A user whose login token carries admin: true, with no isAdmin on their user doc
+  const claimAdmin = () => env.authenticatedContext('claim-admin', { email: 'claim-admin@example.com', admin: true }).firestore();
+  const fakeClaim = () => env.authenticatedContext(ALICE, { email: `${ALICE}@example.com`, admin: 'true' }).firestore();
+
+  it('the admin claim alone grants admin access', async () => {
+    await assertSucceeds(setDoc(doc(claimAdmin(), 'campaigns', 'break-build'), campaignDoc()));
+    await assertSucceeds(updateDoc(doc(claimAdmin(), 'users', ALICE), { xp: 200, seasonXp: 200 }));
+  });
+
+  it('a claim that is not exactly true does not', async () => {
+    await assertFails(setDoc(doc(fakeClaim(), 'campaigns', 'break-build'), campaignDoc()));
+  });
+
+  it('isAdmin on the user document still works without the claim', async () => {
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'campaigns', 'break-build'), campaignDoc()));
+  });
+});
+
 describe('campaigns', () => {
   it('students see published campaigns but not drafts', async () => {
     await seedCampaign();
