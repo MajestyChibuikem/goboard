@@ -1213,16 +1213,21 @@ export async function markNotificationAsViewed(userId: string, notificationId: s
   });
 }
 
-export async function deleteViewedNotifications(userId: string) {
+/**
+ * Deletes the user's notifications whose expiresAt has passed (runs at sign-in).
+ * Notifications that were viewed but haven't expired are kept.
+ */
+export async function deleteExpiredNotifications(userId: string) {
   const userNotifRef = collection(db, 'users', userId, 'notifications');
   const q = query(userNotifRef, where('expiresAt', '<', new Date().toISOString()));
   const snap = await getDocs(q);
 
-  const batch = writeBatch(db);
-  snap.docs.forEach(doc => {
-    batch.delete(doc.ref);
-  });
-  await batch.commit();
+  // A batch holds at most 500 writes
+  for (let i = 0; i < snap.docs.length; i += 500) {
+    const batch = writeBatch(db);
+    for (const d of snap.docs.slice(i, i + 500)) batch.delete(d.ref);
+    await batch.commit();
+  }
 }
 
 export function subscribeToUserNotifications(

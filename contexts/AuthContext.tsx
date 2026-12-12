@@ -1,5 +1,5 @@
 import type { AwardedBadge } from '../shared/badges';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   User,
   onAuthStateChanged,
@@ -19,7 +19,7 @@ import { doc, getDoc, getDocFromServer, setDoc, serverTimestamp, updateDoc, runT
 import { auth, googleProvider, githubProvider, db } from '../services/firebase';
 import {
   uploadUserAvatar,
-  deleteViewedNotifications,
+  deleteExpiredNotifications,
   saveUserGitHubProfile,
   disconnectUserGitHubProfile,
   subscribeToUserPrivateDetails,
@@ -27,6 +27,15 @@ import {
 import { reportXpEvent, reconcileMissingUserXp } from '../services/xpClient';
 import { fetchGitHubUserBundle } from '../services/githubService';
 import { getRank, cleanOldFirebaseUrl } from '../services/utils';
+import {
+  blankProfile,
+  profileFromUserDoc,
+  withPrivateDetails,
+  getDateString,
+  getYesterday,
+  getEffectiveStreak,
+} from './profileFromDoc';
+import type { UserPrivateDetails } from '../types';
 import { StudentVerificationStatus, BankDetails, GitHubProfileData } from '../types';
 
 export interface UserProfile {
@@ -271,23 +280,8 @@ async function ensureUserProfile(user: User): Promise<UserProfile> {
 
 // ─── Login Streak ───
 
-export const getDateString = (date = new Date()) => date.toISOString().split('T')[0];
-
-export const getYesterday = () => {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return getDateString(d);
-};
-
-export const getEffectiveStreak = (streakDays: number, lastLoginDate?: string | null): number => {
-  if (!streakDays || streakDays <= 0 || !lastLoginDate) return 0;
-  const today = getDateString();
-  const yesterday = getYesterday();
-  if (lastLoginDate !== today && lastLoginDate !== yesterday) {
-    return 0;
-  }
-  return streakDays;
-};
+// getDateString, getYesterday and getEffectiveStreak live in ./profileFromDoc
+export { getDateString, getYesterday, getEffectiveStreak };
 
 async function trackLoginStreak(userId: string) {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -300,6 +294,11 @@ async function trackLoginStreak(userId: string) {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [privateDetails, setPrivateDetails] = useState<UserPrivateDetails | null>(null);
+  const profileWithPrivate = useMemo(
+    () => withPrivateDetails(profile, privateDetails, user?.email),
+    [profile, privateDetails, user?.email]
+  );
   const [loading, setLoading] = useState(true);
   const [redirectError, setRedirectError] = useState<string | null>(null);
 
@@ -319,83 +318,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const data = snap.data();
         let freshProfile: UserProfile | null = null;
         setProfile((prevProfile) => {
-          const base = prevProfile || {
-            uid: currentUser.uid,
-            displayName: currentUser.displayName || 'Student',
-            email: currentUser.email || '',
-            photoURL: cleanOldFirebaseUrl(currentUser.photoURL),
-            xp: 0,
-            seasonXp: 0,
-            rank: 'Freshman Coder',
-            streakDays: 0,
-            lastLoginDate: '',
-            isAdmin: false,
-            joinedAt: new Date().toISOString(),
-            hasEditedDisplayName: false,
-            goCoins: 0,
-            totalGoCoinsEarned: 0,
-            verificationStatus: 'none',
-            studentIdCardUrl: null,
-            bannerPreset: 'gradient-blue',
-            bannerUrl: null,
-            bannerCustomGradient: null,
-            bio: '',
-            department: '',
-            academicLevel: '',
-            accentColor: '#1e3a8a',
-            githubProfile: null,
-            githubUsernameLower: null,
-          };
-
-          const xp = Number(data.xp) || 0;
-          const seasonXp = Number(data.seasonXp) || 0;
-
-          freshProfile = {
-            ...base,
-            displayName: data.displayName || base.displayName,
-            hasEditedDisplayName: data.hasEditedDisplayName ?? base.hasEditedDisplayName,
-            displayNameEditedAt: data.displayNameEditedAt || base.displayNameEditedAt,
-            photoURL: cleanOldFirebaseUrl(data.photoURL) ?? base.photoURL,
-            isAdmin: data.isAdmin ?? base.isAdmin,
-            xp,
-            seasonXp,
-            rank: getRank(xp),
-            streakDays: getEffectiveStreak(
-              data.streakDays ?? base.streakDays,
-              data.lastLoginDate || base.lastLoginDate
-            ),
-            lastLoginDate: data.lastLoginDate || base.lastLoginDate,
-            goCoins: data.goCoins ?? base.goCoins ?? 0,
-            totalGoCoinsEarned: data.totalGoCoinsEarned ?? base.totalGoCoinsEarned ?? 0,
-            verificationStatus: data.verificationStatus ?? base.verificationStatus ?? 'none',
-            studentIdCardUrl: cleanOldFirebaseUrl(data.studentIdCardUrl) ?? base.studentIdCardUrl ?? null,
-            verificationRejectionReason: data.verificationRejectionReason ?? base.verificationRejectionReason,
-            bankDetails: data.bankDetails ?? base.bankDetails,
-            bannerPreset: data.bannerPreset ?? base.bannerPreset ?? 'gradient-blue',
-            bannerUrl: cleanOldFirebaseUrl(data.bannerUrl) ?? base.bannerUrl ?? null,
-            bannerCustomGradient: data.bannerCustomGradient ?? base.bannerCustomGradient ?? null,
-            bio: data.bio ?? base.bio ?? '',
-            department: data.department ?? base.department ?? '',
-            academicLevel: data.academicLevel ?? base.academicLevel ?? '',
-            accentColor: data.accentColor ?? base.accentColor ?? '#1e3a8a',
-            githubProfile: 'githubProfile' in data ? data.githubProfile : base.githubProfile ?? null,
-            githubUsernameLower:
-              'githubUsernameLower' in data
-                ? data.githubUsernameLower
-                : base.githubUsernameLower ?? null,
-            handle: data.handle ?? base.handle ?? null,
-            badges: Array.isArray(data.badges) ? data.badges : base.badges ?? [],
-            handleLocked: data.handleLocked === true || (!('handleLocked' in data) && !!base.handleLocked),
-            onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(
-              currentUser.uid,
-              data,
-              base.onboardingCompletedAt
-            ),
-            interests: Array.isArray(data.interests) ? data.interests : base.interests ?? [],
-            completedQuests: Array.isArray(data.completedQuests)
-              ? data.completedQuests
-              : base.completedQuests ?? [],
-          };
+          freshProfile = profileFromUserDoc(prevProfile, data, currentUser, resolveEffectiveOnboardingCompletedAt);
           return freshProfile;
         });
         return freshProfile;
@@ -465,34 +388,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch (err) {
           console.error('Failed to load user profile, using safe fallback:', err);
           // Safe fallback profile so the user is never left with null profile when logged in
-          setProfile((prev) => prev || {
-            uid: firebaseUser.uid,
-            displayName: firebaseUser.displayName || 'Student',
-            email: firebaseUser.email || '',
-            photoURL: cleanOldFirebaseUrl(firebaseUser.photoURL),
-            xp: 0,
-            seasonXp: 0,
-            rank: 'Freshman Coder',
-            streakDays: 0,
-            lastLoginDate: '',
-            isAdmin: false,
-            joinedAt: new Date().toISOString(),
-            hasEditedDisplayName: false,
-            goCoins: 0,
-            totalGoCoinsEarned: 0,
-            verificationStatus: 'none',
-            studentIdCardUrl: null,
-            bannerPreset: 'gradient-blue',
-            bannerUrl: null,
-            bannerCustomGradient: null,
-            bio: '',
-            department: '',
-            academicLevel: '',
-            accentColor: '#1e3a8a',
-            githubProfile: null,
-            githubUsernameLower: null,
-            onboardingCompletedAt: null,
-          });
+          setProfile((prev) => prev || { ...blankProfile(firebaseUser), onboardingCompletedAt: null });
         }
 
         // Background tasks that must NOT block or fail the auth session
@@ -509,7 +405,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .catch((err) =>
               console.warn('Failed to reconcile missing XP:', err)
             );
-          deleteViewedNotifications(firebaseUser.uid).catch((err) =>
+          deleteExpiredNotifications(firebaseUser.uid).catch((err) =>
             console.warn('Failed to cleanup notifications:', err)
           );
         }
@@ -521,24 +417,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsub;
   }, []);
 
-  // Private details (email, bank details, student ID link) live in users/{uid}/private/details
+  // Private details (email, bank details, student ID link) live in users/{uid}/private/details.
+  // Kept in their own state and laid over the profile when it's handed out, so they
+  // apply whichever of the two arrives first.
   useEffect(() => {
+    setPrivateDetails(null);
     if (!user) return;
-    const unsub = subscribeToUserPrivateDetails(user.uid, (details) => {
-      setProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              email: details.email || user.email || prev.email || '',
-              bankDetails: details.bankDetails || undefined,
-              studentIdCardUrl: cleanOldFirebaseUrl(details.studentIdCardUrl ?? null) || null,
-              verificationRejectionReason: details.verificationRejectionReason || undefined,
-            }
-          : prev
-      );
-    });
-    return unsub;
-  }, [user, profile !== null]);
+    return subscribeToUserPrivateDetails(user.uid, setPrivateDetails);
+  }, [user]);
 
   // Set up real-time listener for profile changes with resilient fallback polling
   useEffect(() => {
@@ -567,85 +453,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (docSnap) => {
           if (docSnap.exists()) {
             const data = docSnap.data();
-            setProfile((prevProfile) => {
-              const base = prevProfile || {
-                uid: user.uid,
-                displayName: user.displayName || 'Student',
-                email: user.email || '',
-                photoURL: cleanOldFirebaseUrl(user.photoURL),
-                xp: 0,
-                seasonXp: 0,
-                rank: 'Freshman Coder',
-                streakDays: 0,
-                lastLoginDate: '',
-                isAdmin: false,
-                joinedAt: new Date().toISOString(),
-                hasEditedDisplayName: false,
-                goCoins: 0,
-                totalGoCoinsEarned: 0,
-                verificationStatus: 'none',
-                studentIdCardUrl: null,
-                bannerPreset: 'gradient-blue',
-                bannerUrl: null,
-                bannerCustomGradient: null,
-                bio: '',
-                department: '',
-                academicLevel: '',
-                accentColor: '#1e3a8a',
-                githubProfile: null,
-                githubUsernameLower: null,
-              };
-
-              const xp = Number(data.xp) || 0;
-              const seasonXp = Number(data.seasonXp) || 0;
-
-              return {
-                ...base,
-                displayName: data.displayName || base.displayName,
-                hasEditedDisplayName: data.hasEditedDisplayName ?? base.hasEditedDisplayName,
-                displayNameEditedAt: data.displayNameEditedAt || base.displayNameEditedAt,
-                photoURL: cleanOldFirebaseUrl(data.photoURL) ?? base.photoURL,
-                isAdmin: data.isAdmin ?? base.isAdmin,
-                xp,
-                seasonXp,
-                rank: getRank(xp),
-                streakDays: getEffectiveStreak(
-                  data.streakDays ?? base.streakDays,
-                  data.lastLoginDate || base.lastLoginDate
-                ),
-                lastLoginDate: data.lastLoginDate || base.lastLoginDate,
-                goCoins: data.goCoins ?? base.goCoins ?? 0,
-                totalGoCoinsEarned: data.totalGoCoinsEarned ?? base.totalGoCoinsEarned ?? 0,
-                verificationStatus: data.verificationStatus ?? base.verificationStatus ?? 'none',
-                studentIdCardUrl: cleanOldFirebaseUrl(data.studentIdCardUrl) ?? base.studentIdCardUrl ?? null,
-                verificationRejectionReason: data.verificationRejectionReason ?? base.verificationRejectionReason,
-                bankDetails: data.bankDetails ?? base.bankDetails,
-                bannerPreset: data.bannerPreset ?? base.bannerPreset ?? 'gradient-blue',
-                bannerUrl: cleanOldFirebaseUrl(data.bannerUrl) ?? base.bannerUrl ?? null,
-                bannerCustomGradient: data.bannerCustomGradient ?? base.bannerCustomGradient ?? null,
-                bio: data.bio ?? base.bio ?? '',
-                department: data.department ?? base.department ?? '',
-                academicLevel: data.academicLevel ?? base.academicLevel ?? '',
-                accentColor: data.accentColor ?? base.accentColor ?? '#1e3a8a',
-                githubProfile: 'githubProfile' in data ? data.githubProfile : base.githubProfile ?? null,
-                githubUsernameLower:
-                  'githubUsernameLower' in data
-                    ? data.githubUsernameLower
-                    : base.githubUsernameLower ?? null,
-                handle: data.handle ?? base.handle ?? null,
-                badges: Array.isArray(data.badges) ? data.badges : base.badges ?? [],
-                handleLocked: data.handleLocked === true || (!('handleLocked' in data) && !!base.handleLocked),
-                onboardingCompletedAt: resolveEffectiveOnboardingCompletedAt(
-                  user.uid,
-                  data,
-                  base.onboardingCompletedAt
-                ),
-                interests: Array.isArray(data.interests) ? data.interests : base.interests ?? [],
-                completedQuests: Array.isArray(data.completedQuests)
-                  ? data.completedQuests
-                  : base.completedQuests ?? [],
-              };
-            });
+            setProfile((prevProfile) =>
+              profileFromUserDoc(prevProfile, data, user, resolveEffectiveOnboardingCompletedAt)
+            );
           }
         },
         (err) => {
@@ -1006,7 +816,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
-        profile,
+        profile: profileWithPrivate,
         loading,
         signInWithGoogle,
         signInWithGitHub,
