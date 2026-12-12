@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Clock,
@@ -15,7 +15,7 @@ import {
   UserCircle,
   ArrowRight,
 } from 'lucide-react';
-import { AuthModal } from '../components/AuthModal';
+import { AuthModal } from '../components/lazyModals';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../contexts/AuthContext';
 import { usePageTitle } from '../utils/usePageTitle';
@@ -624,7 +624,9 @@ const LandingPage: React.FC = () => {
 
       {/* Auth Modal */}
       {showAuthModal && (
-        <AuthModal onClose={() => setShowAuthModal(false)} />
+        <Suspense fallback={null}>
+          <AuthModal onClose={() => setShowAuthModal(false)} />
+        </Suspense>
       )}
     </div>
   );
