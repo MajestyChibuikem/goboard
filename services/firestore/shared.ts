@@ -4,11 +4,13 @@ import {
   getDoc,
   onSnapshot,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { errorCode } from '../dataErrors';
 import { Project, UserPrivateDetails } from '../../types';
 import { cleanOldFirebaseUrl } from '../utils';
 import { projectFromStoredFields } from '../projectMapper';
+export { sanitizeFirestoreData, projectFromData } from './plain';
 
 // ─── Collection refs ───
 
@@ -57,45 +59,10 @@ export const withCleanIdCard = <T extends { studentIdCardUrl?: string | null }>(
 
 export const campaignConfigDoc = doc(db, 'settings', 'campaignConfig');
 
-// ─── Helpers ───
-
-/**
- * Recursively strips undefined fields from nested objects and arrays so Firestore
- * never throws "Unsupported field value: undefined". Preserves Dates, Timestamps, and FieldValues.
- */
-export function sanitizeFirestoreData<T>(val: T): T {
-  if (val === null || val === undefined) {
-    return val;
-  }
-  if (Array.isArray(val)) {
-    return val
-      .filter((item) => item !== undefined)
-      .map((item) => sanitizeFirestoreData(item)) as unknown as T;
-  }
-  if (typeof val === 'object') {
-    const proto = Object.getPrototypeOf(val);
-    if (proto === Object.prototype || proto === null) {
-      const res: Record<string, any> = {};
-      for (const [k, v] of Object.entries(val)) {
-        if (v !== undefined) {
-          res[k] = sanitizeFirestoreData(v);
-        }
-      }
-      return res as T;
-    }
-  }
-  return val;
-}
-
 export function tsToISO(ts: any): string {
   if (!ts) return new Date().toISOString();
   if (ts.toDate) return ts.toDate().toISOString();
   return new Date(ts).toISOString();
-}
-
-/** A project from its raw stored fields (e.g. the copy api/render.ts sends with the page). */
-export function projectFromData(id: string, data: any): Project {
-  return projectFromStoredFields(id, data);
 }
 
 export function projectFromDoc(docSnap: any): Project {

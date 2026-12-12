@@ -16,7 +16,8 @@ import {
   writeBatch,
   arrayUnion,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { reportDataError } from '../dataErrors';
 import { reportXpEvent } from '../xpClient';
 import { Comment, Writing, WritingGenre } from '../../types';

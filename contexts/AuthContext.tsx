@@ -15,8 +15,8 @@ import {
   unlink,
   GithubAuthProvider,
 } from 'firebase/auth';
-import { doc, getDoc, getDocFromServer, setDoc, serverTimestamp, updateDoc, runTransaction, onSnapshot } from 'firebase/firestore';
-import { auth, googleProvider, githubProvider, db } from '../services/firebase';
+import { auth, googleProvider, githubProvider } from '../services/firebase';
+import { loadDb } from '../services/dataLoader';
 import {
   uploadUserAvatar,
   deleteExpiredNotifications,
@@ -154,6 +154,7 @@ function resolveEffectiveOnboardingCompletedAt(
 }
 
 async function ensureUserProfile(user: User): Promise<UserProfile> {
+  const { db, doc, getDoc, setDoc, serverTimestamp } = await loadDb();
   const ref = doc(db, 'users', user.uid);
   const snap = await getDoc(ref);
 
@@ -309,8 +310,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!currentUser) return null;
     const isOnline = typeof navigator === 'undefined' || navigator.onLine;
     const shouldFetchServer = forceServer && isOnline;
-    const userDocRef = doc(db, 'users', currentUser.uid);
     try {
+      const { db, doc, getDoc, getDocFromServer } = await loadDb();
+      const userDocRef = doc(db, 'users', currentUser.uid);
       const snap = shouldFetchServer
         ? await getDocFromServer(userDocRef).catch(() => getDoc(userDocRef))
         : await getDoc(userDocRef);
@@ -444,36 +446,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     window.addEventListener('online', handleOnline);
 
-    const userDocRef = doc(db, 'users', user.uid);
     let unsubProfile = () => {};
-
-    try {
-      unsubProfile = onSnapshot(
-        userDocRef,
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            setProfile((prevProfile) =>
-              profileFromUserDoc(prevProfile, data, user, resolveEffectiveOnboardingCompletedAt)
-            );
+    let stopped = false;
+    // The listener starts once the database library has loaded (see dataLoader.ts).
+    loadDb().then(
+      ({ db, doc, onSnapshot }) => {
+        if (stopped) return;
+        const userDocRef = doc(db, 'users', user.uid);
+        try {
+          unsubProfile = onSnapshot(
+            userDocRef,
+            (docSnap) => {
+              if (docSnap.exists()) {
+                const data = docSnap.data();
+                setProfile((prevProfile) =>
+                  profileFromUserDoc(prevProfile, data, user, resolveEffectiveOnboardingCompletedAt)
+                );
+              }
+            },
+            (err) => {
+              if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                // Quietly ignore while offline; listener will resume when back online
+                return;
+              }
+              console.warn('Realtime profile listener error, activating resilient polling:', err);
+              startFallbackPolling();
+              refreshProfile(true);
+            }
+          );
+        } catch (subErr) {
+          if (typeof navigator === 'undefined' || navigator.onLine) {
+            console.warn('Could not attach profile listener, starting polling:', subErr);
+            startFallbackPolling();
           }
-        },
-        (err) => {
-          if (typeof navigator !== 'undefined' && !navigator.onLine) {
-            // Quietly ignore while offline; listener will resume when back online
-            return;
-          }
-          console.warn('Realtime profile listener error, activating resilient polling:', err);
-          startFallbackPolling();
-          refreshProfile(true);
         }
-      );
-    } catch (subErr) {
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        console.warn('Could not attach profile listener, starting polling:', subErr);
-        startFallbackPolling();
+      },
+      (loadErr) => {
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          console.warn('Could not load the database code, starting polling:', loadErr);
+          startFallbackPolling();
+        }
       }
-    }
+    );
 
     // Refresh when user returns to the tab
     const handleFocus = () => {
@@ -490,6 +504,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      stopped = true;
       unsubProfile();
       if (pollInterval) clearInterval(pollInterval);
       window.removeEventListener('online', handleOnline);
@@ -572,6 +587,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const photoURL = await uploadUserAvatar(currentUser.uid, file);
       await updateProfile(currentUser, { photoURL });
+      const { db, doc, updateDoc } = await loadDb();
       await updateDoc(doc(db, 'users', currentUser.uid), { photoURL });
 
       setProfile((prev) => (prev ? { ...prev, photoURL } : prev));
@@ -772,6 +788,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       topRepos: updatedTopRepos,
     };
 
+    const { db, doc, updateDoc } = await loadDb();
     await updateDoc(doc(db, 'users', currentUser.uid), {
       githubProfile: updatedProfile,
     });

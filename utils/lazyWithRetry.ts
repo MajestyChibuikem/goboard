@@ -32,6 +32,13 @@ export function importWithRetry<T>(
     const attempt = (attemptsLeft: number) => {
       factory()
         .then((mod) => {
+          // When a file fails, the 'vite:preloadError' handler in index.tsx stops Vite
+          // from throwing, and the import then resolves to nothing. Treat that as the
+          // failed download it is.
+          if (mod === undefined) throw new Error('Failed to fetch dynamically imported module');
+          return mod;
+        })
+        .then((mod) => {
           if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('goboard_chunk_reload');
           resolve(mod);
         })

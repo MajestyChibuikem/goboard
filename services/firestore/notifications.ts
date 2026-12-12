@@ -13,7 +13,8 @@ import {
   setDoc,
   limit,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { reportDataError } from '../dataErrors';
 import {
   Project,
@@ -23,6 +24,8 @@ import {
 } from '../../types';
 import { keepMentionsInText, nameSearchPrefixes } from '../../utils/mentions';
 import { sanitizeFirestoreData } from './shared';
+import { parseMentions } from './plain';
+export { parseMentions } from './plain';
 
 // ─── Notification System ───
 
@@ -197,22 +200,6 @@ export async function searchUsersByName(
     })
   );
   return [...found.values()].sort((a, b) => a.displayName.localeCompare(b.displayName)).slice(0, max);
-}
-
-export function parseMentions(text: string): string[] {
-  // Matches @Name or @FirstName LastName (up to 3 words, bounded by punctuation or space)
-  const mentionRegex = /@([a-zA-Z0-9_.-]+(?:\s+[a-zA-Z0-9_.-]+){0,2})(?=[,!?\s]|$)/g;
-  const mentions: string[] = [];
-  let match;
-
-  while ((match = mentionRegex.exec(text)) !== null) {
-    const mention = match[1].trim();
-    if (mention && !mentions.includes(mention)) {
-      mentions.push(mention);
-    }
-  }
-
-  return mentions;
 }
 
 export async function findUserByDisplayName(displayName: string): Promise<{ uid: string; [key: string]: any } | null> {

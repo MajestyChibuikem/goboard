@@ -29,6 +29,13 @@ vi.mock('../../services/firebase', () => ({
   googleProvider: {},
   githubProvider: {},
 }));
+// The database connection (loaded in the background by the app) is the signed-in user's.
+vi.mock('../../services/firestoreDb', async () => ({
+  ...(await vi.importActual<object>('firebase/firestore')),
+  get db() {
+    return session.db;
+  },
+}));
 
 let env: RulesTestEnvironment;
 let signingKey: KeyObject;

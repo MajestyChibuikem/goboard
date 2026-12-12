@@ -10,6 +10,11 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { UserCacheProvider } from './contexts/UserCacheContext';
 import { router } from './router';
 import { startVisitTracker } from './services/visitTracker';
+import { startDataLoad } from './services/dataLoader';
+
+// The database library isn't part of the first download (see dataLoader.ts): start
+// fetching it now, while the first page renders.
+startDataLoad();
 
 // GoBoard's own visit counter for /stats (no third-party analytics). Follows every
 // route change, including pages outside the main layout.
@@ -19,12 +24,18 @@ startVisitTracker(window.location.pathname, (onPath) => {
 
 // ─── Global Network & Chunk Load Error Handlers ───
 
-// Catch Vite dynamic chunk preload errors (e.g. after new deployments or network drops)
+// Catch Vite dynamic chunk preload errors (e.g. after new deployments or network drops).
+// A new deployment removes the old files, and one reload fetches the new ones. Reload at
+// most once every 5 minutes, so a file that keeps failing can't reload the page over and
+// over (the failure then reaches the code that asked for it, which shows an error).
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   const reloadKey = 'goboard_preload_reload';
-  if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem(reloadKey) && navigator.onLine) {
-    sessionStorage.setItem(reloadKey, 'true');
+  const RELOAD_GAP_MS = 5 * 60 * 1000;
+  if (typeof sessionStorage === 'undefined' || !navigator.onLine) return;
+  const last = Number(sessionStorage.getItem(reloadKey)) || 0;
+  if (Date.now() - last > RELOAD_GAP_MS) {
+    sessionStorage.setItem(reloadKey, String(Date.now()));
     window.location.reload();
   }
 });
@@ -41,15 +52,6 @@ window.addEventListener('unhandledrejection', (event) => {
     // Gracefully prevent unhandled rejection noise when offline
     event.preventDefault();
   }
-});
-
-// Reset chunk reload lock on successful application load
-window.addEventListener('load', () => {
-  setTimeout(() => {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem('goboard_preload_reload');
-    }
-  }, 3000);
 });
 
 const rootElement = document.getElementById('root');

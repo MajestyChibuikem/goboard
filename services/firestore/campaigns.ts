@@ -27,7 +27,8 @@ import {
   limit,
   getCountFromServer,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { approveCampaignSubmissionOnServer } from '../xpClient';
 import { CampaignSubmission } from '../../types';
 import { cleanOldFirebaseUrl } from '../utils';

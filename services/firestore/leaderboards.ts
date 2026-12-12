@@ -12,7 +12,8 @@ import {
   type QueryDocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { cleanOldFirebaseUrl } from '../utils';
 import { usersCol } from './shared';
 

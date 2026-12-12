@@ -11,7 +11,8 @@ import {
   serverTimestamp,
   limit,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { reportXpEvent } from '../xpClient';
 import {
   Project,

@@ -9,7 +9,8 @@ import {
   writeBatch,
   collectionGroup,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { reportXpEvent } from '../xpClient';
 import { Project, ProjectUpdate, ProjectStatus } from '../../types';
 import { STATUS_CONFIG } from '../../constants';
