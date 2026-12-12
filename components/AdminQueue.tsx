@@ -329,21 +329,21 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
         </button>
       </div>
 
-      <AnalyticsTab analytics={analytics} />
+      {activeTab === 'analytics' && <AnalyticsTab analytics={analytics} />}
 
-      <XpHistoryTab xp={xp} />
+      {activeTab === 'xp-history' && <XpHistoryTab xp={xp} />}
 
-      <DesignCampaignTab entries={entries} lightbox={lightbox} />
+      {activeTab === 'design-campaign' && <DesignCampaignTab entries={entries} lightbox={lightbox} />}
 
-      <ExamPapersTab papers={papers} campaignConfig={campaignConfig} openLightbox={lightbox.openLightbox} />
+      {activeTab === 'exam-papers' && <ExamPapersTab papers={papers} campaignConfig={campaignConfig} openLightbox={lightbox.openLightbox} />}
 
-      <IdVerificationTab ids={ids} openLightbox={lightbox.openLightbox} />
+      {activeTab === 'id-verification' && <IdVerificationTab ids={ids} openLightbox={lightbox.openLightbox} />}
 
-      <PaydayTab payday={payday} settings={settings} />
+      {activeTab === 'payday' && <PaydayTab payday={payday} settings={settings} />}
 
-      <ProjectsTab queue={queue} onProjectClick={onProjectClick} />
+      {activeTab === 'projects' && <ProjectsTab queue={queue} onProjectClick={onProjectClick} />}
 
-      <LiteratureTab writings={writings} />
+      {activeTab === 'literature' && <LiteratureTab writings={writings} />}
 
       {/* Lightbox Modal for inspecting Exam Paper pages & Student ID Cards */}
       {lightboxImages.length > 0 && (
