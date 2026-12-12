@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run --project unit",
-    "test:rules": "npx -y firebase-tools@15 emulators:exec --only firestore --project demo-goboard \"vitest run --project rules\""
+    "test:rules": "npx -y firebase-tools@15 emulators:exec --only firestore --project demo-goboard \"vitest run --project rules\"",
+    "test:e2e": "npx -y firebase-tools@15 emulators:exec --only firestore --project demo-goboard \"vitest run --project e2e\""
   },
   "dependencies": {
     "@google/genai": "^1.52.0",
