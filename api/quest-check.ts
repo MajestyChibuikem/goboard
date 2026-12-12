@@ -357,7 +357,7 @@ export default async function handler(req: any, res: any) {
   try {
     const [
       { FieldValue },
-      { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId },
+      { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId, isAdminCaller },
       { XP_VALUES },
       { getTodayString, readXpGrantState, applyXpGrantInTransaction, XpTransactionAccumulator },
     ] = await Promise.all([
@@ -403,7 +403,7 @@ export default async function handler(req: any, res: any) {
 
     // ── Action 3: Admin Approve Campaign Submission (+50 XP) ──
     if (action === 'approve_campaign_submission') {
-      if (userData.isAdmin !== true) {
+      if (!(await isAdminCaller(authResult, adminDb, userData))) {
         return res.status(403).json({
           success: false,
           error: 'Only administrators can approve campaign submissions.',
@@ -493,7 +493,7 @@ export default async function handler(req: any, res: any) {
 
     // ── Action 4: Admin announces a campaign status change on Discord ──
     if (action === 'announce_campaign') {
-      if (userData.isAdmin !== true) {
+      if (!(await isAdminCaller(authResult, adminDb, userData))) {
         return res.status(403).json({ success: false, error: 'Only administrators can announce campaigns.' });
       }
       const campaignId = String(body.campaignId || '').trim();
@@ -528,7 +528,7 @@ export default async function handler(req: any, res: any) {
         return res.status(404).json({ success: false, error: 'That campaign no longer exists.' });
       }
       const campaign = campaignFromData(campaignSnap.id, campaignSnap.data() || {});
-      const isAdmin = userData.isAdmin === true;
+      const isAdmin = await isAdminCaller(authResult, adminDb, userData);
 
       if (!isAdmin && campaignPhase(campaign) !== 'open') {
         return res.status(403).json({ success: false, error: `${campaign.title} is not taking entries right now.` });

@@ -80,7 +80,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     const [
-      { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId },
+      { getAdminDb, verifyAuth, hasServiceAccountCredentials, getVerifiedGitHubId, isAdminCaller },
       { XP_VALUES, XP_LIMITS, hasRewardableOnboarding },
       { getTodayString, readXpGrantState, applyXpGrantInTransaction, XpTransactionAccumulator },
       { fetchServerGitHubBundle },
@@ -178,9 +178,7 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ error: 'projectId is required.' });
         }
 
-        // Must be admin
-        const callerDoc = await db.collection('users').doc(callerUid).get();
-        if (!callerDoc.exists || callerDoc.data()?.isAdmin !== true) {
+        if (!(await isAdminCaller(authResult, db))) {
           return res.status(403).json({ error: 'Only administrators can award approval XP.' });
         }
 
@@ -555,8 +553,7 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ error: 'writingId is required.' });
         }
 
-        const callerDoc = await db.collection('users').doc(callerUid).get();
-        if (!callerDoc.exists || callerDoc.data()?.isAdmin !== true) {
+        if (!(await isAdminCaller(authResult, db))) {
           return res.status(403).json({ error: 'Only administrators can award approval XP.' });
         }
 
@@ -1357,8 +1354,7 @@ export default async function handler(req: any, res: any) {
         const project = projectSnap.data() || {};
 
         if (project.authorUid !== callerUid) {
-          const callerDoc = await db.collection('users').doc(callerUid).get();
-          if (callerDoc.data()?.isAdmin !== true) {
+          if (!(await isAdminCaller(authResult, db))) {
             return res.status(403).json({ error: 'Only the project author or an admin can do this.' });
           }
         }

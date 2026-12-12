@@ -4,6 +4,7 @@ import {
   verifyIdToken,
   verifyAuth,
   getVerifiedGitHubId,
+  isAdminCaller,
   __setCertFetcherForTests,
   AuthError,
 } from '../../api/_lib/admin';
@@ -161,7 +162,63 @@ describe('verifyAuth', () => {
 
 describe('getVerifiedGitHubId', () => {
   it('returns null when GitHub is not linked', () => {
-    expect(getVerifiedGitHubId({ uid: 'x', identities: {} })).toBeNull();
-    expect(getVerifiedGitHubId({ uid: 'x', identities: { 'google.com': ['1'] } })).toBeNull();
+    expect(getVerifiedGitHubId({ uid: 'x', identities: {}, admin: false })).toBeNull();
+    expect(getVerifiedGitHubId({ uid: 'x', identities: { 'google.com': ['1'] }, admin: false })).toBeNull();
+  });
+});
+
+describe('admin claim', () => {
+  it('reads admin: true from the token, and nothing else counts', async () => {
+    expect((await verifyIdToken(sign(header(), validPayload({ admin: true })))).admin).toBe(true);
+    expect((await verifyIdToken(sign(header(), validPayload()))).admin).toBe(false);
+    expect((await verifyIdToken(sign(header(), validPayload({ admin: 'true' })))).admin).toBe(false);
+    expect((await verifyIdToken(sign(header(), validPayload({ admin: 1 })))).admin).toBe(false);
+  });
+
+  it('cannot be forged: a token signed by another key is still rejected', async () => {
+    await expectRejected(sign(header(), validPayload({ admin: true }), attackerKey));
+  });
+});
+
+describe('isAdminCaller', () => {
+  // A tiny stand-in for Firestore that counts reads of users/{uid}
+  function fakeDb(users: Record<string, Record<string, unknown> | undefined>) {
+    const reads: string[] = [];
+    const db = {
+      collection: (name: string) => ({
+        doc: (id: string) => ({
+          get: async () => {
+            reads.push(`${name}/${id}`);
+            const data = users[id];
+            return { exists: data !== undefined, data: () => data };
+          },
+        }),
+      }),
+    };
+    return { db: db as any, reads };
+  }
+  const token = (uid: string, admin: boolean) => ({ uid, identities: {}, admin });
+
+  it('trusts the claim without reading the database', async () => {
+    const { db, reads } = fakeDb({});
+    expect(await isAdminCaller(token('a', true), db)).toBe(true);
+    expect(reads).toEqual([]);
+  });
+
+  it('falls back to isAdmin on the user document', async () => {
+    const { db, reads } = fakeDb({ a: { isAdmin: true }, b: { isAdmin: false }, c: {} });
+    expect(await isAdminCaller(token('a', false), db)).toBe(true);
+    expect(await isAdminCaller(token('b', false), db)).toBe(false);
+    expect(await isAdminCaller(token('c', false), db)).toBe(false);
+    expect(await isAdminCaller(token('missing', false), db)).toBe(false);
+    expect(reads).toEqual(['users/a', 'users/b', 'users/c', 'users/missing']);
+  });
+
+  it('uses the user document the caller already read', async () => {
+    const { db, reads } = fakeDb({});
+    expect(await isAdminCaller(token('a', false), db, { isAdmin: true })).toBe(true);
+    expect(await isAdminCaller(token('a', false), db, { isAdmin: 'yes' })).toBe(false);
+    expect(await isAdminCaller(token('a', false), db, null)).toBe(false);
+    expect(reads).toEqual([]);
   });
 });
