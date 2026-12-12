@@ -52,6 +52,38 @@ export function normalizeTrackedPath(pathname: string): TrackedRoute | null {
 
 export type TrackEvent = { t: 'view'; path: TrackedRoute } | { t: 'time'; path: TrackedRoute; ms: number };
 
+/**
+ * Where a failed load or save happened. Reported to /api/track, which only logs it
+ * (Vercel logs, "[client-error]"): no message text, user or page is sent.
+ */
+export const ERROR_AREAS = [
+  'projects',
+  'project',
+  'votes',
+  'vote',
+  'favorites',
+  'notifications',
+  'comment',
+  'comment-xp',
+  'comment-notify',
+] as const;
+export type ErrorArea = (typeof ERROR_AREAS)[number];
+export type ClientError = { area: ErrorArea; code: string };
+export const MAX_ERRORS_PER_REQUEST = 5;
+const ERROR_CODE_RE = /^[a-z0-9-]{1,40}$/;
+
+/** Keeps only known areas and short Firebase-style codes ("permission-denied"). */
+export function sanitizeClientErrors(raw: unknown): ClientError[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ClientError[] = [];
+  for (const e of raw.slice(0, MAX_ERRORS_PER_REQUEST)) {
+    if (!e || !(ERROR_AREAS as readonly string[]).includes(e.area)) continue;
+    const code = typeof e.code === 'string' && ERROR_CODE_RE.test(e.code) ? e.code : 'unknown';
+    out.push({ area: e.area, code });
+  }
+  return out;
+}
+
 export function isTrackedRoute(v: unknown): v is TrackedRoute {
   return typeof v === 'string' && (TRACKED_ROUTES as readonly string[]).includes(v);
 }
@@ -60,7 +92,7 @@ export function isTrackedRoute(v: unknown): v is TrackedRoute {
  * Validates a request body from the browser. Returns null when it should be ignored.
  * Paths must already be route patterns; durations are clamped.
  */
-export function sanitizeTrackBody(raw: unknown): { sid: string; events: TrackEvent[] } | null {
+export function sanitizeTrackBody(raw: unknown): { sid: string; events: TrackEvent[]; errors: ClientError[] } | null {
   let body: any = raw;
   if (typeof body === 'string') {
     if (body.length > 4000) return null;
@@ -73,7 +105,8 @@ export function sanitizeTrackBody(raw: unknown): { sid: string; events: TrackEve
   if (!body || typeof body !== 'object') return null;
   const sid = body.sid;
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return null;
-  if (!Array.isArray(body.events)) return null;
+  const errors = sanitizeClientErrors(body.errors);
+  if (!Array.isArray(body.events)) return errors.length ? { sid, events: [], errors } : null;
 
   const events: TrackEvent[] = [];
   for (const e of body.events.slice(0, MAX_EVENTS_PER_REQUEST)) {
@@ -86,7 +119,7 @@ export function sanitizeTrackBody(raw: unknown): { sid: string; events: TrackEve
       events.push({ t: 'time', path: e.path, ms: Math.min(ms, MAX_DURATION_MS) });
     }
   }
-  return events.length ? { sid, events } : null;
+  return events.length || errors.length ? { sid, events, errors } : null;
 }
 
 /** Day and hour in Lagos time (UTC+1, no daylight saving), which is where students are. */

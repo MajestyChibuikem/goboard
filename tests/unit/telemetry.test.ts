@@ -11,6 +11,7 @@ import {
   formatDuration,
   MAX_DURATION_MS,
   TRACKED_ROUTES,
+  sanitizeClientErrors,
 } from '../../shared/telemetry';
 
 const SID = 'abcdef0123456789abcdef01';
@@ -34,8 +35,8 @@ describe('normalizeTrackedPath', () => {
 describe('sanitizeTrackBody', () => {
   it('accepts valid events (JSON string or object)', () => {
     const body = { sid: SID, events: [{ t: 'view', path: '/browse' }, { t: 'time', path: '/u/:handle', ms: 5000 }] };
-    expect(sanitizeTrackBody(JSON.stringify(body))).toEqual(body);
-    expect(sanitizeTrackBody(body)).toEqual(body);
+    expect(sanitizeTrackBody(JSON.stringify(body))).toEqual({ ...body, errors: [] });
+    expect(sanitizeTrackBody(body)).toEqual({ ...body, errors: [] });
   });
 
   it('rejects bad session ids, raw paths and junk', () => {
@@ -50,6 +51,37 @@ describe('sanitizeTrackBody', () => {
     expect(r?.events[0]).toEqual({ t: 'time', path: '/', ms: MAX_DURATION_MS });
     const many = sanitizeTrackBody({ sid: SID, events: Array.from({ length: 20 }, () => ({ t: 'view', path: '/' })) });
     expect(many?.events).toHaveLength(5);
+  });
+});
+
+describe('error reports', () => {
+  it('accepts a report with no page events', () => {
+    expect(sanitizeTrackBody({ sid: SID, events: [], errors: [{ area: 'projects', code: 'resource-exhausted' }] })).toEqual({
+      sid: SID,
+      events: [],
+      errors: [{ area: 'projects', code: 'resource-exhausted' }],
+    });
+  });
+
+  it('keeps only known areas and short codes, never free text', () => {
+    expect(
+      sanitizeClientErrors([
+        { area: 'projects', code: 'permission-denied' },
+        { area: 'made-up', code: 'unavailable' },
+        { area: 'comment', code: 'Missing or insufficient permissions for user alice@example.com' },
+        null,
+      ])
+    ).toEqual([
+      { area: 'projects', code: 'permission-denied' },
+      { area: 'comment', code: 'unknown' },
+    ]);
+    expect(sanitizeClientErrors('nope')).toEqual([]);
+    expect(sanitizeClientErrors(Array.from({ length: 20 }, () => ({ area: 'votes', code: 'x' })))).toHaveLength(5);
+  });
+
+  it('still needs a valid session id', () => {
+    expect(sanitizeTrackBody({ sid: 'short', events: [], errors: [{ area: 'projects', code: 'x' }] })).toBeNull();
+    expect(sanitizeTrackBody({ sid: SID, events: [], errors: [] })).toBeNull();
   });
 });
 

@@ -34,6 +34,7 @@ import {
   subscribeToCampaigns,
   DEFAULT_CAMPAIGN_CONFIG,
 } from './services/firestoreService';
+import { friendlyLoadError, friendlySaveError, reportDataError } from './services/dataErrors';
 import { Globe, Trophy, Search, Plus, GraduationCap, Menu, X, Tag, Home, Zap, Layers, LogOut, User, Shield, Bitcoin, ShieldCheck, Cloud, Glasses, DollarSign, BookOpen, Coins, Sparkles, Compass } from 'lucide-react';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
@@ -85,6 +86,13 @@ const App: React.FC = () => {
   }, []);
   const [projects, setProjects] = useState<Project[]>([]);
   const [firestoreReady, setFirestoreReady] = useState(false);
+  // Why the project list couldn't load, if it couldn't; retryProjects starts it again
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [projectsAttempt, setProjectsAttempt] = useState(0);
+  const retryProjects = useCallback(() => {
+    setProjectsError(null);
+    setProjectsAttempt((n) => n + 1);
+  }, []);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -150,13 +158,27 @@ const App: React.FC = () => {
         // Always mirror the database, including an empty list, so a removed last
         // project doesn't linger on screen.
         setProjects(filtered);
+        setProjectsError(null);
         setFirestoreReady(true);
-      }, isAdmin ? 'all' : 'approved', isAdmin, user?.uid);
+      }, isAdmin ? 'all' : 'approved', isAdmin, user?.uid, (err) => {
+        // The listener has stopped: say why instead of loading forever
+        setProjectsError(friendlyLoadError(err));
+        setFirestoreReady(true);
+      });
     } catch (err) {
-      console.warn('Firestore not available, using local data:', err);
+      reportDataError('projects', err);
+      setProjectsError(friendlyLoadError(err));
+      setFirestoreReady(true);
     }
     return () => unsub?.();
-  }, [profile?.isAdmin, user]);
+  }, [profile?.isAdmin, user, projectsAttempt]);
+
+  // A stopped listener doesn't restart by itself: try again when the connection returns
+  useEffect(() => {
+    if (!projectsError) return;
+    window.addEventListener('online', retryProjects);
+    return () => window.removeEventListener('online', retryProjects);
+  }, [projectsError, retryProjects]);
 
   // Load user's votes when they sign in
   useEffect(() => {
@@ -310,8 +332,8 @@ const App: React.FC = () => {
         const added = await toggleVote(projectId, user.uid, authorUid);
         toast(added ? 'Upvoted!' : 'Removed vote.', 'success');
        } catch (err) {
-         console.error('Vote failed:', err);
-         toast('Vote failed. Try again.', 'error');
+         reportDataError('vote', err);
+         toast(friendlySaveError(err, 'your vote'), 'error');
          setUserVotes(userVotes);
          setProjects(prev => prev.map(p =>
            p.id === projectId
@@ -332,6 +354,8 @@ const App: React.FC = () => {
   const outletContext = {
     projects,
     firestoreReady,
+    projectsError,
+    retryProjects,
     userVotes,
     votingPending,
     handleVote,

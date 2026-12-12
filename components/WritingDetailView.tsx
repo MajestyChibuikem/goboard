@@ -1,3 +1,4 @@
+import { friendlySaveError, reportDataError } from '../services/dataErrors';
 import React, { useState } from 'react';
 import { Writing, Comment, WritingGenre } from '../types';
 import { formatDate } from '../services/utils';
@@ -71,16 +72,22 @@ export const WritingDetailView: React.FC<WritingDetailViewProps> = ({
   const readingMinutes = Math.max(1, Math.round(wordCount / 200));
 
   const handleAddComment = async (newComment: Comment) => {
+    // Show it straight away; take it back out if it can't be saved
     onUpdateWriting({ ...writing, comments: [...writing.comments, newComment] });
+
     try {
       await addWritingComment(writing.id, newComment);
-      if (user) {
-        await awardCommentXP(user.uid, writing.id, writing.authorUid, 'writing', newComment.id);
-      }
-      toast('Comment posted!', 'success');
     } catch (err) {
-      console.error('Failed to save comment:', err);
-      toast('Failed to post comment.', 'error');
+      reportDataError('comment', err);
+      onUpdateWriting(writing);
+      toast(friendlySaveError(err, 'your comment'), 'error');
+      return;
+    }
+    toast('Comment posted!', 'success');
+
+    // XP is a bonus: the comment has posted even if this fails
+    if (user) {
+      awardCommentXP(user.uid, writing.id, writing.authorUid, 'writing', newComment.id).catch((err) => reportDataError('comment-xp', err));
     }
   };
 

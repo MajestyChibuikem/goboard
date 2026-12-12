@@ -5,7 +5,7 @@ import {
   MAX_EVENTS_PER_SESSION,
 } from '../shared/telemetry.js';
 
-// POST { sid, events: [{ t: 'view', path } | { t: 'time', path, ms }] }
+// POST { sid, events: [{ t: 'view', path } | { t: 'time', path, ms }], errors?: [{ area, code }] }
 // GoBoard's own visit counter. Adds to analyticsDaily/{YYYY-MM-DD} and keeps a small
 // per-tab counter (analyticsSessions/{day}_{sid}) only to count unique sessions and to
 // cap each tab at MAX_EVENTS_PER_SESSION events. No IPs, user agents or raw events are
@@ -22,6 +22,10 @@ export default async function handler(req: any, res: any) {
 
   const parsed = sanitizeTrackBody(req.body);
   if (!parsed) return res.status(204).end();
+
+  // Failed loads and saves in the app: logged only, never stored
+  for (const e of parsed.errors) console.warn(`[client-error] ${e.area}: ${e.code}`);
+  if (parsed.events.length === 0) return res.status(204).end();
 
   try {
     const [{ getAdminDb, hasServiceAccountCredentials }, { FieldValue, Timestamp }] = await Promise.all([

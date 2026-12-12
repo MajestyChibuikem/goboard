@@ -40,6 +40,7 @@ import {
 import { updateProfile } from 'firebase/auth';
 import { db, auth } from './firebase';
 import { watchPrivateDetails } from '../utils/watchPrivateDetails';
+import { errorCode, reportDataError } from './dataErrors';
 import { reportXpEvent, approveCampaignSubmissionOnServer } from './xpClient';
 import {
   Project,
@@ -195,14 +196,17 @@ function projectFromDoc(docSnap: any): Project {
   } as Project & { authorUid?: string; approvalStatus?: string };
 }
 
+/** Not allowed to read it (e.g. pending review) counts as "not found"; other failures throw. */
+const isPermissionDenied = (err: unknown) => errorCode(err) === 'permission-denied';
+
 export async function getProjectById(projectId: string): Promise<Project | null> {
   try {
     const snap = await getDoc(doc(projectsCol, projectId));
     if (!snap.exists()) return null;
     return projectFromDoc(snap);
   } catch (err) {
-    console.warn('getProjectById failed or access denied:', err);
-    return null;
+    if (isPermissionDenied(err)) return null;
+    throw err;
   }
 }
 
@@ -218,8 +222,10 @@ export async function getProjectBySlugOrId(slugOrId: string): Promise<Project | 
     // Fallback to fetch by ID for older projects
     return await getProjectById(slugOrId);
   } catch (err) {
-    console.warn('getProjectBySlugOrId failed or access denied:', err);
-    return null;
+    // Not allowed to read it means "not found"; offline, quota and other failures
+    // throw so the page can say so instead of claiming the project doesn't exist.
+    if (isPermissionDenied(err)) return null;
+    throw err;
   }
 }
 
@@ -229,7 +235,9 @@ export function subscribeToProjects(
   callback: (projects: Project[]) => void,
   approvalFilter: 'approved' | 'pending' | 'all' = 'approved',
   isAdmin: boolean = false,
-  userId?: string
+  userId?: string,
+  /** Called when the projects can't be loaded at all (the listener has stopped). */
+  onError?: (err: unknown) => void
 ) {
   let q;
   if (approvalFilter === 'all') {
@@ -271,9 +279,13 @@ export function subscribeToProjects(
             callback(projects);
           },
           (fallbackErr) => {
-            console.warn('subscribeToProjects fallback failed:', fallbackErr);
+            reportDataError('projects', fallbackErr);
+            onError?.(fallbackErr);
           }
         );
+      } else {
+        reportDataError('projects', err);
+        onError?.(err);
       }
     }
   );
@@ -559,7 +571,7 @@ export function subscribeToUserVotes(userId: string, callback: (votes: Set<strin
       if (d?.projectId) voted.add(d.projectId);
     });
     callback(voted);
-  });
+  }, (err) => reportDataError('votes', err));
 }
 
 export interface ProjectVoterInfo {
@@ -646,7 +658,7 @@ export async function getProjectVoters(projectId: string): Promise<ProjectVoterI
 export async function addComment(projectId: string, comment: Comment) {
   const projectRef = doc(db, 'projects', projectId);
   const snap = await getDoc(projectRef);
-  if (!snap.exists()) return;
+  if (!snap.exists()) throw Object.assign(new Error('Project not found'), { code: 'not-found' });
 
   normalizeCommentParentRefs(comment);
   normalizeCommentMentions(comment);
@@ -658,47 +670,26 @@ export async function addComment(projectId: string, comment: Comment) {
     comments: arrayUnion(comment),
   });
 
-  // Create notification for project author if this is a root comment (not a reply)
-  if (!comment.parentCommentId && comment.authorUid && project.authorUid && comment.authorUid !== project.authorUid) {
-    notified.add(project.authorUid);
-    await createNotification({
-      type: 'comment',
-      userId: project.authorUid,
-      triggerUid: comment.authorUid,
-      triggerDisplayName: comment.author,
-      projectId,
-      projectTitle: project.title,
-      commentId: comment.id,
-      ...(comment.parentUpdateId && { parentUpdateId: comment.parentUpdateId }),
-      message: comment.parentCommit
-        ? `${comment.author} commented on commit ${comment.parentCommit.shortSha}`
-        : comment.parentUpdateId
-        ? `${comment.author} commented on your update`
-        : `${comment.author} commented on your project`,
-      previewText: comment.content.substring(0, 100),
-      viewedAt: null,
-      link: {
-        type: 'project',
-        id: projectId,
-      },
-    });
-  }
-
-  // Create notification for parent comment author if this is a reply
-  if (comment.parentCommentId && comment.authorUid) {
-    const parentComment = current.find((c: Comment) => c.id === comment.parentCommentId);
-    if (parentComment && parentComment.authorUid && parentComment.authorUid !== comment.authorUid) {
-      notified.add(parentComment.authorUid);
+  // The comment is saved. Notifications are extras: if they fail, the comment
+  // still posted, so don't report it as a failed comment.
+  try {
+    // Create notification for project author if this is a root comment (not a reply)
+    if (!comment.parentCommentId && comment.authorUid && project.authorUid && comment.authorUid !== project.authorUid) {
+      notified.add(project.authorUid);
       await createNotification({
-        type: 'reply',
-        userId: parentComment.authorUid,
+        type: 'comment',
+        userId: project.authorUid,
         triggerUid: comment.authorUid,
         triggerDisplayName: comment.author,
         projectId,
         projectTitle: project.title,
         commentId: comment.id,
-        parentCommentId: comment.parentCommentId,
-        message: `${comment.author} replied to your comment`,
+        ...(comment.parentUpdateId && { parentUpdateId: comment.parentUpdateId }),
+        message: comment.parentCommit
+          ? `${comment.author} commented on commit ${comment.parentCommit.shortSha}`
+          : comment.parentUpdateId
+          ? `${comment.author} commented on your update`
+          : `${comment.author} commented on your project`,
         previewText: comment.content.substring(0, 100),
         viewedAt: null,
         link: {
@@ -707,14 +698,41 @@ export async function addComment(projectId: string, comment: Comment) {
         },
       });
     }
-  }
 
-  // Tell everyone tagged with @ (skipping anyone already notified above)
-  await notifyCommentMentions(comment, notified, {
-    projectId,
-    projectTitle: project.title,
-    link: { type: 'project', id: projectId },
-  });
+    // Create notification for parent comment author if this is a reply
+    if (comment.parentCommentId && comment.authorUid) {
+      const parentComment = current.find((c: Comment) => c.id === comment.parentCommentId);
+      if (parentComment && parentComment.authorUid && parentComment.authorUid !== comment.authorUid) {
+        notified.add(parentComment.authorUid);
+        await createNotification({
+          type: 'reply',
+          userId: parentComment.authorUid,
+          triggerUid: comment.authorUid,
+          triggerDisplayName: comment.author,
+          projectId,
+          projectTitle: project.title,
+          commentId: comment.id,
+          parentCommentId: comment.parentCommentId,
+          message: `${comment.author} replied to your comment`,
+          previewText: comment.content.substring(0, 100),
+          viewedAt: null,
+          link: {
+            type: 'project',
+            id: projectId,
+          },
+        });
+      }
+    }
+
+    // Tell everyone tagged with @ (skipping anyone already notified above)
+    await notifyCommentMentions(comment, notified, {
+      projectId,
+      projectTitle: project.title,
+      link: { type: 'project', id: projectId },
+    });
+  } catch (err) {
+    reportDataError('comment-notify', err);
+  }
 }
 
 // ─── Project Updates (Build Journey) ───
@@ -1243,7 +1261,7 @@ export function subscribeToUserNotifications(
       ...doc.data(),
     })) as Notification[];
     callback(notifications);
-  });
+  }, (err) => reportDataError('notifications', err));
 }
 
 /** Keeps only tags still in the text; drops the field when there are none (Firestore rejects undefined). */
@@ -1438,7 +1456,7 @@ export function subscribeToUserFavorites(userId: string, callback: (favs: Set<st
         updateDoc(d.ref, { projectId: d.id }).catch(() => {});
       }
     });
-  });
+  }, (err) => reportDataError('favorites', err));
 }
 
 export async function seedProjects(projects: Project[]) {
@@ -1793,7 +1811,7 @@ export async function seedWritings(writings: Omit<Writing, 'id'>[]) {
 export async function addWritingComment(writingId: string, comment: Comment) {
   const writingRef = doc(writingsCol, writingId);
   const snap = await getDoc(writingRef);
-  if (!snap.exists()) return;
+  if (!snap.exists()) throw Object.assign(new Error('Writing not found'), { code: 'not-found' });
 
   normalizeCommentParentRefs(comment);
   normalizeCommentMentions(comment);
@@ -1803,49 +1821,55 @@ export async function addWritingComment(writingId: string, comment: Comment) {
   const current = writing.comments || [];
   await updateDoc(writingRef, { comments: arrayUnion(comment) });
 
-  if (!comment.parentCommentId && comment.authorUid && writing.authorUid && comment.authorUid !== writing.authorUid) {
-    notified.add(writing.authorUid);
-    await createNotification({
-      type: 'comment',
-      userId: writing.authorUid,
-      triggerUid: comment.authorUid,
-      triggerDisplayName: comment.author,
-      projectId: writingId,
-      projectTitle: writing.title,
-      commentId: comment.id,
-      message: `${comment.author} commented on your writing`,
-      previewText: comment.content.substring(0, 100),
-      viewedAt: null,
-      link: { type: 'writing', id: writingId },
-    });
-  }
-
-  if (comment.parentCommentId && comment.authorUid) {
-    const parentComment = current.find((c: Comment) => c.id === comment.parentCommentId);
-    if (parentComment && parentComment.authorUid && parentComment.authorUid !== comment.authorUid) {
-      notified.add(parentComment.authorUid);
+  // The comment is saved. Notifications are extras: if they fail, the comment
+  // still posted, so don't report it as a failed comment.
+  try {
+    if (!comment.parentCommentId && comment.authorUid && writing.authorUid && comment.authorUid !== writing.authorUid) {
+      notified.add(writing.authorUid);
       await createNotification({
-        type: 'reply',
-        userId: parentComment.authorUid,
+        type: 'comment',
+        userId: writing.authorUid,
         triggerUid: comment.authorUid,
         triggerDisplayName: comment.author,
         projectId: writingId,
         projectTitle: writing.title,
         commentId: comment.id,
-        parentCommentId: comment.parentCommentId,
-        message: `${comment.author} replied to your comment`,
+        message: `${comment.author} commented on your writing`,
         previewText: comment.content.substring(0, 100),
         viewedAt: null,
         link: { type: 'writing', id: writingId },
       });
     }
-  }
 
-  await notifyCommentMentions(comment, notified, {
-    projectId: writingId,
-    projectTitle: writing.title,
-    link: { type: 'writing', id: writingId },
-  });
+    if (comment.parentCommentId && comment.authorUid) {
+      const parentComment = current.find((c: Comment) => c.id === comment.parentCommentId);
+      if (parentComment && parentComment.authorUid && parentComment.authorUid !== comment.authorUid) {
+        notified.add(parentComment.authorUid);
+        await createNotification({
+          type: 'reply',
+          userId: parentComment.authorUid,
+          triggerUid: comment.authorUid,
+          triggerDisplayName: comment.author,
+          projectId: writingId,
+          projectTitle: writing.title,
+          commentId: comment.id,
+          parentCommentId: comment.parentCommentId,
+          message: `${comment.author} replied to your comment`,
+          previewText: comment.content.substring(0, 100),
+          viewedAt: null,
+          link: { type: 'writing', id: writingId },
+        });
+      }
+    }
+
+    await notifyCommentMentions(comment, notified, {
+      projectId: writingId,
+      projectTitle: writing.title,
+      link: { type: 'writing', id: writingId },
+    });
+  } catch (err) {
+    reportDataError('comment-notify', err);
+  }
 }
 
 // ─── Season 1 Campaign & Economy ───

@@ -5,6 +5,7 @@ import {
   MIN_DURATION_MS,
   type TrackedRoute,
   type TrackEvent,
+  type ClientError,
 } from '../shared/telemetry';
 
 // Counts page views and time on page for /stats, using GoBoard's own /api/track.
@@ -48,7 +49,10 @@ function send(events: TrackEvent[]) {
   if (!sid || events.length === 0 || sent >= MAX_EVENTS_PER_SESSION) return;
   const batch = events.slice(0, MAX_EVENTS_PER_SESSION - sent);
   sent += batch.length;
-  const body = JSON.stringify({ sid, events: batch });
+  post(JSON.stringify({ sid, events: batch }));
+}
+
+function post(body: string) {
   try {
     // text/plain keeps sendBeacon a "simple" request (no CORS preflight).
     if (navigator.sendBeacon?.('/api/track', new Blob([body], { type: 'text/plain' }))) return;
@@ -58,6 +62,22 @@ function send(events: TrackEvent[]) {
   fetch('/api/track', { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(
     () => {}
   );
+}
+
+const reportedErrors = new Set<string>();
+
+/**
+ * Tells /api/track that a load or save failed, so it shows in the Vercel logs.
+ * Each area and code is sent once per page load; nothing is sent when the visitor
+ * has Do Not Track or Global Privacy Control on.
+ */
+export function reportClientError(error: ClientError) {
+  const key = `${error.area}:${error.code}`;
+  if (reportedErrors.has(key) || reportedErrors.size >= 20 || !trackingAllowed()) return;
+  reportedErrors.add(key);
+  const id = sid || sessionId();
+  if (!id) return;
+  post(JSON.stringify({ sid: id, events: [], errors: [error] }));
 }
 
 /** Moves visible time on the current page into accumulatedMs. */
