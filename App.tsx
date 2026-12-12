@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useNavigate, useLocation, Outlet, ScrollRestoration } from 'react-router-dom';
 import { HeaderSearch } from './components/HeaderSearch';
 import { noteInAppNavigation } from './utils/inAppNavigation';
@@ -7,11 +7,9 @@ import { m as motion, AnimatePresence } from 'framer-motion';
 import { hasEmbeddedProjectFor } from './services/embeddedData';
 import { Project, Category, CampaignConfig, SortOption } from './types';
 import { CATEGORIES } from './constants';
-import { SubmitProjectModal } from './components/SubmitProjectModal';
-import { AuthModal } from './components/AuthModal';
+import { SubmitProjectModal, AuthModal, CampaignHubModal, preloadModals } from './components/lazyModals';
 import { NotificationBell } from './components/NotificationBell';
 import { CampaignHubTab } from './components/CampaignBanner';
-import { CampaignHubModal } from './components/CampaignHubModal';
 import { BadgeEarnedPopup } from './components/BadgeEarnedPopup';
 import { preloadPages } from './pageLoaders';
 import { LIT_CLUB_LIVE } from './shared/featureFlags';
@@ -76,7 +74,10 @@ const App: React.FC = () => {
   // Fetch the pages people open from the feed while the browser is idle, so the
   // first click on a project, writing or profile opens straight away.
   useEffect(() => {
-    const run = () => preloadPages('project', LIT_CLUB_LIVE ? 'writing' : 'litClubSoon', 'publicProfile', 'home');
+    const run = () => {
+      preloadPages('project', LIT_CLUB_LIVE ? 'writing' : 'litClubSoon', 'publicProfile', 'home');
+      preloadModals();
+    };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) {
       w.requestIdleCallback(run, { timeout: 4000 });
@@ -821,44 +822,50 @@ const App: React.FC = () => {
       {/* Modals */}
       <AnimatePresence>
         {isSubmitModalOpen && (
-          <SubmitProjectModal
-            onClose={() => setIsSubmitModalOpen(false)}
-            onSubmit={handleAddProject}
-            existingRepoUrls={projects.filter((p) => user && p.authorUid === user.uid).map((p) => p.repoUrl || '')}
-          />
+          <Suspense fallback={null}>
+            <SubmitProjectModal
+              onClose={() => setIsSubmitModalOpen(false)}
+              onSubmit={handleAddProject}
+              existingRepoUrls={projects.filter((p) => user && p.authorUid === user.uid).map((p) => p.repoUrl || '')}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
         {isAuthModalOpen && (
-          <AuthModal onClose={() => setIsAuthModalOpen(false)} />
+          <Suspense fallback={null}>
+            <AuthModal onClose={() => setIsAuthModalOpen(false)} />
+          </Suspense>
         )}
       </AnimatePresence>
 
 
       <AnimatePresence>
         {isCampaignHubOpen && (
-          <CampaignHubModal
-            initialTab={campaignHubInitialTab}
-            campaignConfig={campaignConfig}
-            campaign={activeCampaign}
-            onClose={() => setIsCampaignHubOpen(false)}
-            onOpenPaydaySetup={() => {
-              setIsCampaignHubOpen(false);
-              requireAuth(() => navigate('/profile?tab=wallet'));
-            }}
-            onRequireAuth={() => {
-              setIsCampaignHubOpen(false);
-              setIsAuthModalOpen(true);
-            }}
-            onOpenSubmitModal={() => {
-              setIsCampaignHubOpen(false);
-              requireAuth(() => setIsSubmitModalOpen(true));
-            }}
-            projects={projects}
-            userVotes={userVotes}
-            onVoteProject={handleVote}
-          />
+          <Suspense fallback={null}>
+            <CampaignHubModal
+              initialTab={campaignHubInitialTab}
+              campaignConfig={campaignConfig}
+              campaign={activeCampaign}
+              onClose={() => setIsCampaignHubOpen(false)}
+              onOpenPaydaySetup={() => {
+                setIsCampaignHubOpen(false);
+                requireAuth(() => navigate('/profile?tab=wallet'));
+              }}
+              onRequireAuth={() => {
+                setIsCampaignHubOpen(false);
+                setIsAuthModalOpen(true);
+              }}
+              onOpenSubmitModal={() => {
+                setIsCampaignHubOpen(false);
+                requireAuth(() => setIsSubmitModalOpen(true));
+              }}
+              projects={projects}
+              userVotes={userVotes}
+              onVoteProject={handleVote}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
