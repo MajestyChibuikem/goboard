@@ -143,11 +143,15 @@ goboard/
 │   │   ├── githubServer.ts        # Server-side GitHub API client
 │   │   ├── ledger.ts              # Atomic XP transaction ledger & caps
 │   │   └── xpRules.ts             # Canonical XP point constants
+│   ├── commit-digest.ts           # Two-hourly commit summaries (called by a GitHub Actions cron)
 │   ├── github.ts                  # Cached GitHub relay using the site's key (60/hr per IP → 5,000/hr shared)
 │   ├── insight.ts                 # Google Gemini AI project analysis endpoint
 │   ├── names.ts                   # Handle claims & project title checks (/api/claim-handle, /api/project-availability)
 │   ├── site.ts                    # Docs & sitemap (/api/docs, /sitemap.xml)
 │   ├── quest-check.ts             # Automated Git/Bash quest grader & campaign validator
+│   ├── render.ts                  # Server-rendered HTML for project, profile & writing links
+│   ├── stats.ts                   # Public platform stats (/stats)
+│   ├── track.ts                   # Self-hosted visit telemetry
 │   └── xp-event.ts                # Server-authoritative XP grant router
 ├── components/                    # Modular React components
 │   ├── AddUpdateForm.tsx          # Project update & changelog modal
@@ -166,7 +170,6 @@ goboard/
 │   ├── ProjectDetailView.tsx      # Comprehensive project showcase view
 │   ├── ProjectStargazersModal.tsx # In-app upvotes & GitHub stars list
 │   ├── ProjectTimeline.tsx        # Project changelog & commit history
-│   ├── PublicProfileModal.tsx     # Student profile modal
 │   ├── Skeleton.tsx               # Skeleton loading states
 │   ├── SubmitProjectModal.tsx     # 1-click GitHub project submission wizard
 │   ├── SubmitWritingModal.tsx     # Lit Club publishing modal
@@ -178,18 +181,20 @@ goboard/
 │   └── WritingDetailView.tsx      # Lit Club reading view
 ├── contexts/                      # React context providers
 │   ├── AuthContext.tsx            # User auth, profile, and GitHub linkage
+│   ├── profileFromDoc.ts          # Builds the signed-in user's profile from Firestore
 │   ├── ThemeContext.tsx           # Theme state management
 │   └── UserCacheContext.tsx       # In-memory student profile cache
-├── customloading/                 # Pre-React initial loading assets
-│   └── logo-white-black.png       # Masked loading logo
 ├── pages/                         # Lazy-loaded page views
 │   ├── AdminPage.tsx              # Admin dashboard & moderation
 │   ├── DocsPage.tsx               # In-app documentation & rules
 │   ├── HomePage.tsx               # Main project feed & filters
 │   ├── LandingPage.tsx            # Public landing & onboarding showcase
+│   ├── LeaderboardPage.tsx        # XP leaderboard
 │   ├── LitClubPage.tsx            # Creative writing collection
 │   ├── ProfilePage.tsx            # Student dashboard, wallet, & settings
 │   ├── ProjectPage.tsx            # Dedicated project route
+│   ├── PublicProfilePage.tsx      # Public student profile (/u/:handle)
+│   ├── StatsPage.tsx              # Public platform stats
 │   ├── WelcomePage.tsx            # 5-step onboarding wizard
 │   └── WritingPage.tsx            # Dedicated writing route
 ├── public/                        # Static assets & web-optimized imagery
