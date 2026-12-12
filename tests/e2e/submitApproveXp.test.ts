@@ -53,10 +53,17 @@ function signToken(uid: string, extraClaims: Record<string, unknown> = {}) {
   return `${input}.${signer.sign(signingKey).toString('base64url')}`;
 }
 
-function signInAs(uid: string) {
+// Signs in as `uid` and loads a fresh copy of the app code, as a new browser session
+// would. (The app creates its collection references when it loads, bound to that
+// user's database connection.)
+async function signInAs(uid: string) {
   const ctx = contexts[uid];
   session.db = ctx.db;
   session.auth = { currentUser: { uid, getIdToken: async () => ctx.token } };
+  vi.resetModules();
+  const service = await import('../../services/firestoreService');
+  const xpClient = await import('../../services/xpClient');
+  return { ...service, reportXpEvent: xpClient.reportXpEvent };
 }
 
 // Every XP call the app makes, with the server's answer.
@@ -67,6 +74,8 @@ async function fakeFetch(url: string, init: { method?: string; headers?: Record<
   const match = /^\/api\/([a-z-]+)$/.exec(url);
   if (!match) throw new Error(`Unexpected fetch in e2e test: ${url}`);
   const { default: handler } = await import(`../../api/${match[1]}.ts`);
+  // The server code may have been reloaded by signInAs: point it at the test key again.
+  (await import('../../api/_lib/admin')).__setCertFetcherForTests(async () => ({ [KID]: publicCert }));
   const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(init.headers || {})) headers[k.toLowerCase()] = v;
   const req = { method: init.method || 'GET', headers, body: init.body ? JSON.parse(init.body) : {}, query: {} };
@@ -95,9 +104,7 @@ async function fakeFetch(url: string, init: { method?: string; headers?: Record<
   };
 }
 
-// Imported after the mocks and environment are in place.
-let createProject: typeof import('../../services/firestoreService').createProject;
-let approveProject: typeof import('../../services/firestoreService').approveProject;
+let publicCert: string;
 let XP_VALUES: typeof import('../../api/_lib/xpRules').XP_VALUES;
 let adminDb: import('firebase-admin/firestore').Firestore;
 
@@ -113,7 +120,7 @@ beforeAll(async () => {
 
   const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
   signingKey = pair.privateKey;
-  const publicCert = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  publicCert = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
 
   // Server settings: our test key stands in for the service account; the emulator ignores it.
   process.env.VITE_FIREBASE_PROJECT_ID = PROJECT_ID;
@@ -153,7 +160,6 @@ beforeAll(async () => {
 
   vi.stubGlobal('fetch', fakeFetch);
   vi.stubGlobal('navigator', { onLine: true });
-  ({ createProject, approveProject } = await import('../../services/firestoreService'));
 });
 
 afterAll(async () => {
@@ -165,7 +171,7 @@ describe('submit → approve → XP', () => {
   let projectId: string;
 
   it('a student submits a project: it is pending and pays no XP yet', async () => {
-    signInAs(STUDENT);
+    const { createProject } = await signInAs(STUDENT);
     projectId = await createProject(
       {
         title: 'E2E Attendance Tracker',
@@ -194,8 +200,7 @@ describe('submit → approve → XP', () => {
   });
 
   it('the student cannot claim approval XP for their own project', async () => {
-    signInAs(STUDENT);
-    const { reportXpEvent } = await import('../../services/xpClient');
+    const { reportXpEvent } = await signInAs(STUDENT);
     const result = await reportXpEvent({ type: 'PROJECT_APPROVED', projectId });
     expect(result.awarded).toBe(0);
     expect(xpCalls.at(-1)).toMatchObject({ type: 'PROJECT_APPROVED', status: 403 });
@@ -203,7 +208,7 @@ describe('submit → approve → XP', () => {
   });
 
   it('an admin approves it: the author is paid once, with a ledger entry per grant', async () => {
-    signInAs(ADMIN);
+    const { approveProject } = await signInAs(ADMIN);
     await approveProject(projectId);
 
     const project = await getDoc(doc(contexts[ADMIN].db, 'projects', projectId));
@@ -227,7 +232,7 @@ describe('submit → approve → XP', () => {
   });
 
   it('approving again pays nothing more', async () => {
-    signInAs(ADMIN);
+    const { approveProject } = await signInAs(ADMIN);
     const before = await userXp(STUDENT);
     const ledgerBefore = (await adminDb.collection('xpLedger').get()).size;
 
