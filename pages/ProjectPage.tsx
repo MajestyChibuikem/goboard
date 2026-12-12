@@ -3,6 +3,8 @@ import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { Project } from '../types';
 import { ProjectDetailView } from '../components/ProjectDetailView';
 import { getProjectBySlugOrId } from '../services/firestoreService';
+import { friendlyLoadError, reportDataError } from '../services/dataErrors';
+import { LoadError } from '../components/LoadError';
 import { readEmbeddedProject } from '../services/embeddedData';
 import { canViewItem } from '../services/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -26,6 +28,8 @@ const ProjectPage: React.FC = () => {
   // A server-rendered page carries the project, so it shows at once (see embeddedData)
   const [project, setProject] = useState<Project | null>(() => (id ? readEmbeddedProject(id) : null));
   const [loading, setLoading] = useState(() => !(id && readEmbeddedProject(id)));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const projectRef = useRef(project);
   projectRef.current = project;
   usePageTitle(project ? `${project.title} by ${project.displayName || project.studentName || 'a GoBoard student'}` : loading ? 'Project' : 'Project not found');
@@ -46,6 +50,7 @@ const ProjectPage: React.FC = () => {
     // request can never show the wrong project. The copy sent with the page shows
     // meanwhile; it may be a few minutes old, so the fresh one replaces it.
     let cancelled = false;
+    setLoadError(null);
     const embedded = readEmbeddedProject(id);
     const isThis = (p: Project | null) => !!p && (p.slug === id || p.id === id);
     const showing = isThis(projectRef.current) ? projectRef.current : embedded;
@@ -54,19 +59,21 @@ const ProjectPage: React.FC = () => {
     getProjectBySlugOrId(id)
       .then(p => {
         if (cancelled) return;
-        // null can also mean the request failed: keep the copy from the page then
+        // null means not found or not allowed: keep the copy from the page if there is one
         if (p || !embedded) setProject(p);
         setLoading(false);
       })
       .catch(err => {
         if (cancelled) return;
-        console.error('Failed to fetch project:', err);
+        reportDataError('project', err);
+        // Keep the copy sent with the page if there is one; otherwise say why
+        if (!embedded && !isThis(projectRef.current)) setLoadError(friendlyLoadError(err));
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [id, projects]);
+  }, [id, projects, attempt]);
 
   const handleUpdateProject = useCallback((updated: Project) => {
     setProject(updated);
@@ -86,6 +93,10 @@ const ProjectPage: React.FC = () => {
         <div className="w-8 h-8 border-2 border-neutral-200 border-t-neutral-600 rounded-full animate-spin" />
       </div>
     );
+  }
+
+  if (loadError && !project) {
+    return <LoadError title="Couldn't load this project" message={loadError} onRetry={() => setAttempt((n) => n + 1)} />;
   }
 
   const isAllowedToView = project ? canViewItem(project, user?.uid, profile?.isAdmin) : false;

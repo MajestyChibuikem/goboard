@@ -1,3 +1,4 @@
+import { friendlySaveError, reportDataError } from '../services/dataErrors';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getRejectionDocsPath } from '../shared/rejectionReasons';
@@ -171,22 +172,22 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   );
 
   const handleAddComment = async (newComment: Comment) => {
-    // Optimistic update
-    onUpdateProject({
-      ...project,
-      comments: [...project.comments, newComment],
-    });
+    // Show it straight away; take it back out if it can't be saved
+    onUpdateProject({ ...project, comments: [...project.comments, newComment] });
 
-    // Persist to Firestore
     try {
       await addCommentToFirestore(project.id, newComment);
-      if (user) {
-        await awardCommentXP(user.uid, project.id, authorUid, 'project', newComment.id);
-      }
-      toast('Comment posted!', 'success');
     } catch (err) {
-      console.error('Failed to save comment:', err);
-      toast('Failed to post comment.', 'error');
+      reportDataError('comment', err);
+      onUpdateProject(project);
+      toast(friendlySaveError(err, 'your comment'), 'error');
+      return;
+    }
+    toast('Comment posted!', 'success');
+
+    // XP is a bonus: the comment has posted even if this fails
+    if (user) {
+      awardCommentXP(user.uid, project.id, authorUid, 'project', newComment.id).catch((err) => reportDataError('comment-xp', err));
     }
   };
 

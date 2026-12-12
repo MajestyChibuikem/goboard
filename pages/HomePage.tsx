@@ -42,6 +42,7 @@ import {
   Github,
 } from 'lucide-react';
 import { useOutletContext, useNavigate, useNavigationType } from 'react-router-dom';
+import { LoadError } from '../components/LoadError';
 import { LIT_CLUB_LIVE } from '../shared/featureFlags';
 import { usePageTitle } from '../utils/usePageTitle';
 import { isFreshPageLoad } from '../utils/inAppNavigation';
@@ -65,6 +66,9 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 export interface HomeContext {
   projects: Project[];
   firestoreReady: boolean;
+  /** Why the project list couldn't load (null when it did). */
+  projectsError: string | null;
+  retryProjects: () => void;
   userVotes: Set<string>;
   votingPending: Set<string>;
   handleVote: (e: React.MouseEvent, projectId: string) => void;
@@ -95,6 +99,8 @@ const HomePage: React.FC = () => {
   const {
     projects,
     firestoreReady,
+    projectsError,
+    retryProjects,
     userVotes,
     votingPending,
     handleVote,
@@ -116,6 +122,8 @@ const HomePage: React.FC = () => {
     showOpenToContributions,
     setShowOpenToContributions,
   } = useOutletContext<HomeContext>();
+  // Nothing loaded and the list couldn't be fetched: show why instead of an empty grid
+  const feedFailed = !!projectsError && projects.length === 0;
   const { user, profile } = useAuth();
 
   // Level / Global toggle shared by the feed and the sidebar leaderboard.
@@ -350,7 +358,9 @@ const HomePage: React.FC = () => {
                 : selectedCategory}
             </h1>
             <p className="text-sm text-neutral-400 dark:text-neutral-500 mt-1">
-              {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''} {showOpenToContributions ? 'welcoming student pull requests & commits' : levelScope === 'level' && myLevel ? `from ${myLevel} students` : 'from GoUni students'}
+              {feedFailed ? 'Projects from GoUni students' : (
+                <>{filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''} {showOpenToContributions ? 'welcoming student pull requests & commits' : levelScope === 'level' && myLevel ? `from ${myLevel} students` : 'from GoUni students'}</>
+              )}
             </p>
             {myLevel && (
               <div className="mt-2 inline-flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 p-0.5 rounded-lg" role="group" aria-label="Show projects from">
@@ -623,7 +633,14 @@ const HomePage: React.FC = () => {
         </div>
 
         {/* Project Grid — Upgraded to 3 responsive columns */}
-        {!firestoreReady ? (
+        {projectsError && projects.length > 0 && (
+          <div className="mb-6">
+            <LoadError compact message={`${projectsError} You're seeing the last projects that loaded.`} onRetry={retryProjects} />
+          </div>
+        )}
+        {feedFailed ? (
+          <LoadError title="Couldn't load projects" message={projectsError} onRetry={retryProjects} />
+        ) : !firestoreReady ? (
           <ProjectGridSkeleton count={6} />
         ) : filteredProjects.length > 0 ? (
           // No `layout` animation here: it re-measured every card on each keystroke
