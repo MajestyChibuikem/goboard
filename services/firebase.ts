@@ -1,6 +1,5 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, GithubAuthProvider } from 'firebase/auth';
-import { getFirestore, initializeFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -19,20 +18,12 @@ if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
   );
 }
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const githubProvider = new GithubAuthProvider();
 githubProvider.addScope('read:user');
-export const db = (() => {
-  try {
-    return initializeFirestore(app, {
-      ignoreUndefinedProperties: true,
-      experimentalAutoDetectLongPolling: true,
-    });
-  } catch {
-    return getFirestore(app);
-  }
-})();
 
+// The database connection is in firestoreDb.ts: the database library loads in the
+// background after the first page shows (see dataLoader.ts).

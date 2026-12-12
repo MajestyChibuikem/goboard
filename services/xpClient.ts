@@ -1,12 +1,5 @@
-import {
-  collection,
-  collectionGroup,
-  doc,
-  getDocs,
-  runTransaction,
-  arrayUnion,
-} from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { auth } from './firebase';
+import { loadDb } from './dataLoader';
 import { GitHubProfileData } from '../types';
 import type { QuestId } from '../shared/questsConfig';
 import { XP_VALUES, XP_LIMITS } from '../shared/xpRules';
@@ -365,6 +358,7 @@ export async function fetchAdminXpHistoryAudit(): Promise<{
   users: AdminUserXpAudit[];
   allEvents: AdminXpHistoryEvent[];
 }> {
+  const { db, collection, collectionGroup, getDocs } = await loadDb();
   const [usersSnap, projectsSnap, writingsSnap, privateSnap] = await Promise.all([
     getDocs(collection(db, 'users')),
     getDocs(collection(db, 'projects')),
@@ -744,6 +738,7 @@ export async function fetchAdminXpHistoryAudit(): Promise<{
  * this atomically credits any missing XP and records all ledger IDs and history entries.
  */
 export async function adminReconcileUserXp(audit: AdminUserXpAudit): Promise<number> {
+  const { db, doc, runTransaction, arrayUnion } = await loadDb();
   const userRef = doc(db, 'users', audit.uid);
   let creditedDelta = 0;
 

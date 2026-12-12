@@ -1,5 +1,6 @@
 import { doc, updateDoc, getDoc } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { reportXpEvent } from '../xpClient';
 import { Project } from '../../types';
 import { createNotification } from './notifications';

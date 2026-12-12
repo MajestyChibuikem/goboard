@@ -4,7 +4,8 @@ import {
   getDoc,
   arrayUnion,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { reportDataError } from '../dataErrors';
 import { reportXpEvent } from '../xpClient';
 import { Project, Comment } from '../../types';

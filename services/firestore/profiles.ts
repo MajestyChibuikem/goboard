@@ -12,7 +12,8 @@ import {
   type DocumentReference,
 } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
+import { db } from '../firestoreDb';
 import { Project } from '../../types';
 import { cleanOldFirebaseUrl } from '../utils';
 import {
