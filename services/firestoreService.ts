@@ -39,6 +39,7 @@ import {
 } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db, auth } from './firebase';
+import { watchPrivateDetails } from '../utils/watchPrivateDetails';
 import { reportXpEvent, approveCampaignSubmissionOnServer } from './xpClient';
 import {
   Project,
@@ -108,30 +109,9 @@ export function subscribeToUserPrivateDetails(
   );
 }
 
-/** Admin only: every user's private details, keyed by uid. */
-export async function getAllUserPrivateDetails(): Promise<Map<string, UserPrivateDetails>> {
-  const map = new Map<string, UserPrivateDetails>();
-  try {
-    const snap = await getDocs(collectionGroup(db, 'private'));
-    snap.docs.forEach((d) => {
-      const uid = d.ref.parent.parent?.id;
-      if (uid && d.id === 'details') map.set(uid, d.data() as UserPrivateDetails);
-    });
-  } catch (err) {
-    console.warn('getAllUserPrivateDetails failed:', err);
-  }
-  return map;
-}
+const withCleanIdCard = <T extends { studentIdCardUrl?: string | null }>(users: T[]) =>
+  users.map((u) => ({ ...u, studentIdCardUrl: cleanOldFirebaseUrl(u.studentIdCardUrl ?? null) }));
 
-/** Admin only: merges private details into a list of user records. */
-async function withPrivateDetails<T extends { uid: string }>(users: T[]): Promise<(T & UserPrivateDetails)[]> {
-  const details = await Promise.all(users.map((u) => getUserPrivateDetails(u.uid)));
-  return users.map((u, i) => ({
-    ...u,
-    ...details[i],
-    studentIdCardUrl: cleanOldFirebaseUrl(details[i].studentIdCardUrl ?? null),
-  }));
-}
 const campaignConfigDoc = doc(db, 'settings', 'campaignConfig');
 
 // ─── Helpers ───
@@ -1407,27 +1387,6 @@ export async function updateBoardNotice(content: string, adminUid: string): Prom
   }, { merge: true });
 }
 
-// ─── Trending Technologies ───
-
-export async function getTrendingTechnologies(maxLimit: number = 6): Promise<{ tech: string; count: number }[]> {
-  const snap = await getDocs(projectsCol);
-  const techCounts: Record<string, number> = {};
-
-  snap.docs.forEach(doc => {
-    const project = doc.data();
-    if (project.techStack && Array.isArray(project.techStack)) {
-      project.techStack.forEach((tech: string) => {
-        techCounts[tech] = (techCounts[tech] || 0) + 1;
-      });
-    }
-  });
-
-  return Object.entries(techCounts)
-    .map(([tech, count]) => ({ tech, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, maxLimit);
-}
-
 // ─── Top Users by XP ───
 
 export async function getTopUsersByXP(maxLimit: number = 5): Promise<any[]> {
@@ -2371,11 +2330,13 @@ export async function rejectCoursePaper(
 }
 
 export function subscribeToPendingVerifications(callback: (users: any[]) => void) {
+  let users: any[] = [];
+  const details = watchPrivateDetails(() => callback(withCleanIdCard(details.merge(users))), subscribeToUserPrivateDetails);
   const q = query(usersCol, where('verificationStatus', '==', 'pending'));
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      const users = snap.docs.map(d => {
+      users = snap.docs.map(d => {
         const data = d.data();
         return {
           uid: d.id,
@@ -2383,21 +2344,27 @@ export function subscribeToPendingVerifications(callback: (users: any[]) => void
           photoURL: cleanOldFirebaseUrl(data.photoURL),
         };
       });
-      withPrivateDetails(users).then(callback).catch(() => callback(users));
+      details.watch(users.map((u) => u.uid));
     },
     (err) => {
       console.warn('subscribeToPendingVerifications error:', err);
       callback([]);
     }
   );
+  return () => {
+    unsub();
+    details.stop();
+  };
 }
 
 export function subscribeToUsersWithGoCoins(callback: (users: any[]) => void) {
+  let users: any[] = [];
+  const details = watchPrivateDetails(() => callback(withCleanIdCard(details.merge(users))), subscribeToUserPrivateDetails);
   const q = query(usersCol, where('goCoins', '>', 0));
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      const users = snap.docs
+      users = snap.docs
         .map(d => {
           const data = d.data();
           return {
@@ -2407,13 +2374,17 @@ export function subscribeToUsersWithGoCoins(callback: (users: any[]) => void) {
           };
         })
         .sort((a: any, b: any) => (b.goCoins || 0) - (a.goCoins || 0));
-      withPrivateDetails(users).then(callback).catch(() => callback(users));
+      details.watch(users.map((u) => u.uid));
     },
     (err) => {
       console.warn('subscribeToUsersWithGoCoins error:', err);
       callback([]);
     }
   );
+  return () => {
+    unsub();
+    details.stop();
+  };
 }
 
 export function subscribeToPayoutHistory(callback: (payouts: PayoutRecord[]) => void) {
@@ -3134,38 +3105,57 @@ export function subscribeToCampaignSubmissions(
   }
   const inCampaign = (s: CampaignSubmission) => !campaignId || s.campaignId === campaignId;
 
-  const unsub = onSnapshot(
+  // Students also see their own entry (whatever its status) next to the public ones.
+  // That comes from a second live listener rather than a fresh query on every update:
+  // listeners are only charged for documents that change, a query re-reads them all.
+  const withOwn = filterStatus === 'approved_or_winner' && !!currentUserId;
+  let publicItems: CampaignSubmission[] | null = null;
+  let ownItems: CampaignSubmission[] = [];
+
+  const emit = () => {
+    if (publicItems === null) return;
+    const items = [...publicItems];
+    for (const own of ownItems) {
+      if (inCampaign(own) && !items.some((x) => x.id === own.id)) items.push(own);
+    }
+    items.sort((a, b) => {
+      if (a.status === 'winner' && b.status !== 'winner') return -1;
+      if (b.status === 'winner' && a.status !== 'winner') return 1;
+      if (b.likes !== a.likes) return b.likes - a.likes;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+    callback(items);
+  };
+
+  const unsubPublic = onSnapshot(
     q,
-    async (snap) => {
-      const items = snap.docs.map(campaignSubmissionFromDoc).filter(inCampaign);
-      // If currentUserId is provided and filterStatus is approved_or_winner, also include the user's own submission so they can see its status
-      if (filterStatus === 'approved_or_winner' && currentUserId) {
-        try {
-          const ownQ = query(campaignSubmissionsCol, where('authorUid', '==', currentUserId));
-          const ownSnap = await getDocs(ownQ);
-          ownSnap.docs.forEach((d) => {
-            const own = campaignSubmissionFromDoc(d);
-            if (inCampaign(own) && !items.some((x) => x.id === d.id)) {
-              items.push(own);
-            }
-          });
-        } catch {
-          // ignore
-        }
-      }
-      items.sort((a, b) => {
-        if (a.status === 'winner' && b.status !== 'winner') return -1;
-        if (b.status === 'winner' && a.status !== 'winner') return 1;
-        if (b.likes !== a.likes) return b.likes - a.likes;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      });
-      callback(items);
+    (snap) => {
+      publicItems = snap.docs.map(campaignSubmissionFromDoc).filter(inCampaign);
+      emit();
     },
     (err) => {
       console.warn('subscribeToCampaignSubmissions error:', err);
       callback([]);
     }
   );
+
+  const unsubOwn = withOwn
+    ? onSnapshot(
+        query(campaignSubmissionsCol, where('authorUid', '==', currentUserId)),
+        (snap) => {
+          ownItems = snap.docs.map(campaignSubmissionFromDoc);
+          emit();
+        },
+        () => {
+          // Own entries are a nice-to-have; the public list still shows
+        }
+      )
+    : null;
+
+  const unsub = () => {
+    unsubPublic();
+    unsubOwn?.();
+  };
 
   return unsub;
 }

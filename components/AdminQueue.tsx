@@ -228,6 +228,9 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   const [xpAuditUsers, setXpAuditUsers] = useState<AdminUserXpAudit[]>([]);
   const [xpHistoryEvents, setXpHistoryEvents] = useState<AdminXpHistoryEvent[]>([]);
   const [xpHistoryLoading, setXpHistoryLoading] = useState(false);
+  // The audit reads every user, project and writing, so it only runs once the XP
+  // History tab is opened (then on Refresh or after a reconcile), not on every visit.
+  const [xpAuditLoaded, setXpAuditLoaded] = useState(false);
   const [xpViewMode, setXpViewMode] = useState<'feed' | 'users'>('feed');
   const [xpSearch, setXpSearch] = useState('');
   const [xpCategoryFilter, setXpCategoryFilter] = useState<string>('ALL');
@@ -241,6 +244,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
       const { users, allEvents } = await fetchAdminXpHistoryAudit();
       setXpAuditUsers(users);
       setXpHistoryEvents(allEvents);
+      setXpAuditLoaded(true);
     } catch (err) {
       console.error('Failed to load XP history audit:', err);
     } finally {
@@ -249,11 +253,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   };
 
   useEffect(() => {
-    loadXpAuditData();
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === 'xp-history') {
+    if (activeTab === 'xp-history' && !xpAuditLoaded && !xpHistoryLoading) {
       loadXpAuditData();
     }
   }, [activeTab]);
@@ -1030,7 +1030,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
         >
           <Zap className="w-3.5 h-3.5 text-amber-500" />
           XP History
-          {xpAuditUsers.filter((u) => u.uncreditedXp > 0 || u.events.some((e) => e.status === 'uncredited')).length > 0 ? (
+          {!xpAuditLoaded ? null : xpAuditUsers.filter((u) => u.uncreditedXp > 0 || u.events.some((e) => e.status === 'uncredited')).length > 0 ? (
             <span
               className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                 activeTab === 'xp-history'
