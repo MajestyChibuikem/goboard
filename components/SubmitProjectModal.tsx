@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { m as motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -28,10 +28,12 @@ import {
 import {
   fetchGitHubRepoMetadata,
   parseGitHubRepoUrl,
+  sameGitHubRepo,
   fetchAllUserRepositories,
   fetchGitHubRepoReadmeSummary,
 } from '../services/githubService';
 import { useAuth } from '../contexts/AuthContext';
+import { generateProjectSummary } from '../services/geminiService';
 import { CONTRIBUTION_AREAS, ACADEMIC_LEVELS } from '../constants';
 import { useEscapeKey } from '../utils/useEscapeKey';
 
@@ -101,6 +103,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     demoUrl: '',
     repoUrl: '',
     websiteUrl: '',
+    summary: '',
   });
   const [openToContributions, setOpenToContributions] = useState(false);
   const [contributionAreas, setContributionAreas] = useState<string[]>([]);
@@ -125,6 +128,21 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
   // Contributor UIDs matched when the repo was imported, so submit doesn't redo it.
   const [importedContributorUids, setImportedContributorUids] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // "Draft with AI": the server reads the linked repo's README and drafts the
+  // description and the summary. It only runs when the student clicks the button,
+  // and it never replaces a description typed while the draft was being written.
+  const [aiDrafting, setAiDrafting] = useState(false);
+  const [aiDrafted, setAiDrafted] = useState(false);
+  const [aiDraftError, setAiDraftError] = useState<string | null>(null);
+  // Set when a finished draft was discarded because the student kept typing.
+  const [aiDraftKeptYours, setAiDraftKeptYours] = useState(false);
+  // Counts edits made to the description, so a draft can tell whether any happened while it was being written.
+  const descriptionEditsRef = useRef(0);
+  // The form as it is right now, readable after an await (state in a closure goes stale).
+  const latestFormRef = useRef(formData);
+  useEffect(() => {
+    latestFormRef.current = formData;
+  }, [formData]);
 
   // Fetch full live repository catalog if user has connected GitHub
   useEffect(() => {
@@ -188,6 +206,38 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
     );
   }, [userRepos, repoSearchQuery]);
 
+  // Ask the server to draft a description + summary from the linked repo's README.
+  // Best-effort: on any failure the student keeps what they have and can write it by hand.
+  const draftWithAI = useCallback(async (repoUrl: string) => {
+    const parsed = parseGitHubRepoUrl(repoUrl);
+    if (!parsed) return;
+    const editsWhenStarted = descriptionEditsRef.current;
+    const repoWhenStarted = formData.repoUrl;
+    setAiDrafting(true);
+    setAiDraftError(null);
+    setAiDraftKeptYours(false);
+    try {
+      const { description, summary } = await generateProjectSummary({
+        repoFullName: `${parsed.owner}/${parsed.repo}`,
+        title: formData.title,
+        techStack: formData.techStack,
+      });
+      // The draft describes the repo that was linked when the button was clicked.
+      // If the student changed the repo meanwhile, it says nothing about their project.
+      if (!sameGitHubRepo(latestFormRef.current.repoUrl, repoWhenStarted)) return;
+      // If they typed in the description while it was being written, their text wins.
+      const descriptionUntouched = descriptionEditsRef.current === editsWhenStarted;
+      setFormData((prev) => ({ ...prev, ...(descriptionUntouched && { description }), summary }));
+      if (descriptionUntouched) setAiDrafted(true);
+      else setAiDraftKeptYours(true);
+    } catch (err: any) {
+      console.warn('AI description draft failed:', err);
+      setAiDraftError(err?.message || 'AI draft failed. You can write the description yourself.');
+    } finally {
+      setAiDrafting(false);
+    }
+  }, [formData.title, formData.techStack, formData.repoUrl]);
+
   const handleImportFromGitHub = async (repoUrlOrFullName: string) => {
     if (!repoUrlOrFullName.trim()) return;
     setImportError(null);
@@ -244,9 +294,13 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
         repoUrl: repoSummary.htmlUrl,
         demoUrl: prev.demoUrl || deployedLink || '',
         websiteUrl: prev.websiteUrl || deployedLink || '',
+        // A summary written for another repo must not be saved with this one.
+        summary: sameGitHubRepo(prev.repoUrl, repoSummary.htmlUrl) ? prev.summary : '',
       }));
       setTitleError('');
       setIsRepoSelectorOpen(false);
+      setAiDrafted(false);
+      setAiDraftKeptYours(false);
     } catch (err: any) {
       console.error('GitHub import failed:', err);
       setImportError(err?.message || 'Could not import repository from GitHub.');
@@ -355,7 +409,8 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
 
       const normalizedDemoUrl = normalizeUrl(formData.demoUrl);
       const normalizedWebsiteUrl = normalizeUrl(formData.websiteUrl);
-      const { demoUrl: _rawDemoUrl, websiteUrl: _rawWebsiteUrl, ...restFormData } = formData;
+      const { demoUrl: _rawDemoUrl, websiteUrl: _rawWebsiteUrl, summary: _rawSummary, ...restFormData } = formData;
+      const trimmedSummary = formData.summary.trim();
 
       await onSubmit({
         ...restFormData,
@@ -375,6 +430,7 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
         contributionNeedsNote: openToContributions && contributionNeedsNote.trim() ? contributionNeedsNote.trim() : undefined,
         ...(finalGitHubMeta ? { githubMeta: finalGitHubMeta } : {}),
         ...(contributorUids.length > 0 ? { contributorUids } : {}),
+        ...(trimmedSummary ? { summary: trimmedSummary } : {}),
       });
 
       onClose();
@@ -389,6 +445,11 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    if (e.target.name === 'description') {
+      descriptionEditsRef.current += 1;
+      setAiDrafted(false);
+      setAiDraftKeptYours(false);
+    }
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
@@ -460,7 +521,9 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
                     type="button"
                     onClick={() => {
                       setImportedGitHubMeta(null);
-                      setFormData(prev => ({ ...prev, repoUrl: '' }));
+                      setFormData(prev => ({ ...prev, repoUrl: '', summary: '' }));
+                      setAiDrafted(false);
+                      setAiDraftKeptYours(false);
                     }}
                     className="text-[11px] text-emerald-300 hover:text-emerald-200 underline shrink-0 cursor-pointer"
                   >
@@ -629,8 +692,31 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
           </div>
 
           <div>
-            <label className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Description</label>
+            <div className="flex items-center justify-between mb-1.5 gap-3">
+              <label htmlFor="project-description" className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300">Description</label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (formData.description.trim() && !window.confirm('Replace your current description with an AI draft?')) return;
+                  void draftWithAI(formData.repoUrl);
+                }}
+                disabled={aiDrafting || !parseGitHubRepoUrl(formData.repoUrl)}
+                title={!parseGitHubRepoUrl(formData.repoUrl) ? 'Link a GitHub repo above first' : 'Draft a description from your README with AI'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-800/60 hover:bg-violet-100 dark:hover:bg-violet-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {aiDrafting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Drafting…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" /> {aiDrafted ? 'Redraft with AI' : 'Draft with AI'}
+                  </>
+                )}
+              </button>
+            </div>
             <textarea
+              id="project-description"
               required
               name="description"
               value={formData.description}
@@ -639,6 +725,38 @@ export const SubmitProjectModal: React.FC<SubmitProjectModalProps> = ({ onClose,
               className={`${inputStyles} resize-none`}
               placeholder="Briefly describe what this project does and the problem it solves..."
             />
+            {aiDrafted && !aiDrafting && (
+              <p className="mt-1.5 flex items-center gap-1 text-[11px] text-violet-600 dark:text-violet-400">
+                <Sparkles className="w-3 h-3" /> Drafted by AI from your repo — edit freely.
+              </p>
+            )}
+            {aiDraftKeptYours && (
+              <p className="mt-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                You kept typing, so your description was left as you wrote it. The summary below was still drafted.
+              </p>
+            )}
+            {aiDraftError && (
+              <p className="mt-1.5 text-[11px] text-red-600 dark:text-red-400">{aiDraftError}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="project-summary" className="block text-[13px] font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+              Summary <span className="text-neutral-400 dark:text-neutral-500 font-normal">(optional)</span>
+            </label>
+            <textarea
+              id="project-summary"
+              name="summary"
+              value={formData.summary}
+              onChange={handleChange}
+              rows={4}
+              maxLength={2000}
+              className={`${inputStyles} resize-y`}
+              placeholder="A short paragraph for your project's page: the problem, your approach, and what you used to build it..."
+            />
+            <p className="mt-1 text-[11px] text-neutral-400 dark:text-neutral-500">
+              Shown under Overview on your project&rsquo;s page. Draft with AI fills this in from your README — read it, change it, or clear it.
+            </p>
           </div>
 
           <div>

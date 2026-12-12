@@ -71,6 +71,8 @@ export interface Project {
   slug?: string;
   title: string;
   description: string;
+  /** Longer AI-drafted summary shown on the public project page. Older projects don't have one. */
+  summary?: string;
   studentName: string; // Legacy field for backward compatibility
   displayName?: string; // NEW: Auto-filled from user's displayName
   level: string;
@@ -122,6 +124,14 @@ export interface GeminiInsight {
   review: string;
   impact: string;
   suggestion: string;
+  /** Model that wrote the insight, e.g. "llama-3.3-70b-versatile". */
+  model?: string;
+  /** ISO date the insight was written. */
+  generatedAt?: string;
+  /** True when it came from the server's cache instead of a fresh model call. */
+  cached?: boolean;
+  /** True when the project changed since the insight was written and it could not be refreshed. */
+  stale?: boolean;
 }
 
 export interface Badge {
