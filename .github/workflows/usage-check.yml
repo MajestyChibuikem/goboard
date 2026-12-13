@@ -1,0 +1,31 @@
+name: Usage check
+
+# Every visit reads each approved project once (the browse page loads them all), so
+# database reads grow with projects × visits. Firestore's free plan allows 50,000 reads
+# a day. Once a week this checks the approved-project count on the public stats page
+# and, at 150, 300 and 600 projects, comments on issue #64 (loading projects a page at
+# a time) so the fix happens before the limit does. Each milestone is posted once, and
+# nothing is posted once #64 is closed.
+on:
+  schedule:
+    - cron: '0 8 * * 1' # Mondays 08:00 UTC (09:00 in Lagos)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the project count with the milestones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://goboard-psi.vercel.app' }}
+          ISSUE: '64'
+          DRY_RUN: ''
+        run: bash .github/scripts/usage-check.sh
