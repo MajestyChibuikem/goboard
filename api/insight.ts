@@ -110,7 +110,8 @@ async function handleDescribe(req: any, res: any, body: any) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// "Generate" on a project page: { projectId }
+// "Generate" on a project page: { projectId }, or { projectId, peek: true } to
+// only read the saved insight when the page opens.
 //
 // The client sends only the id. The project is read here, so the prompt can't be
 // steered by request text, and the insight is written once per version of the
@@ -160,7 +161,17 @@ async function handleInsight(req: any, res: any, body: any) {
     ...(stale && { stale: true }),
   });
 
-  if (saved && saved.contentHash === contentHash) {
+  const current = !!saved && saved.contentHash === contentHash;
+
+  // { peek: true } is what a project page sends when it opens: the saved insight if
+  // there is one (marked stale if the project changed since), and never a model call,
+  // so opening a page can't spend anyone's hourly allowance.
+  if (body?.peek === true) {
+    if (!saved) return res.status(200).json({ saved: false });
+    return res.status(200).json(current ? { ...savedResponse(false), cached: true } : savedResponse(true));
+  }
+
+  if (current) {
     return res.status(200).json({ ...savedResponse(false), cached: true });
   }
 

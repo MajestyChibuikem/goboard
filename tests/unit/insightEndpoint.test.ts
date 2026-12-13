@@ -346,3 +346,53 @@ describe('api/insight when the model does not answer', () => {
     expect(res.body.stale).toBe(true);
   });
 });
+
+// Sent by a project page as it opens, so it must never cost a model call or ask for sign-in.
+describe('api/insight peek (what a project page asks for when it opens)', () => {
+  it('returns the saved insight to anyone, with no model call', async () => {
+    const saved = savedFor(PROJECT);
+    store.projectInsights.p1 = saved;
+    const res = await insight('p1', undefined, { peek: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ review: saved.review, suggestion: saved.suggestion, cached: true });
+    expect(res.body.stale).toBeUndefined();
+    expect(generateStructuredJson).not.toHaveBeenCalled();
+  });
+
+  it('marks an insight for an older version as stale instead of rewriting it', async () => {
+    store.projectInsights.p1 = savedFor({ ...PROJECT, description: 'The old description.' });
+    const res = await insight('p1', 'alice', { peek: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.stale).toBe(true);
+    expect(generateStructuredJson).not.toHaveBeenCalled();
+    expect(store.projectInsights.p1.description).toBeUndefined();
+  });
+
+  it('says there is none, without writing one, even for a signed-in user', async () => {
+    const res = await insight('p1', 'alice', { peek: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ saved: false });
+    expect(generateStructuredJson).not.toHaveBeenCalled();
+    expect(store.projectInsights.p1).toBeUndefined();
+  });
+
+  it("doesn't use up the hourly allowance", async () => {
+    for (let i = 0; i < 40; i++) await insight('p1', 'alice', { peek: true });
+    const res = await insight('p1', 'alice');
+    expect(res.statusCode).toBe(200);
+    expect(res.body.cached).toBe(false);
+  });
+
+  it('still hides projects that are not public', async () => {
+    store.projects.p1 = { ...PROJECT, approvalStatus: 'pending' };
+    store.projectInsights.p1 = savedFor(PROJECT);
+    const res = await insight('p1', undefined, { peek: true });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('only a literal true counts as a peek', async () => {
+    const res = await insight('p1', 'alice', { peek: 'yes' });
+    expect(res.body.cached).toBe(false);
+    expect(generateStructuredJson).toHaveBeenCalledTimes(1);
+  });
+});
