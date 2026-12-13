@@ -63,6 +63,20 @@ export const generateProjectInsight = async (project: Pick<Project, 'id'>): Prom
   return data as GeminiInsight;
 };
 
+/**
+ * The saved insight for a project, or null if none has been written yet. Never
+ * writes one, so it's safe to call whenever a project page opens. A saved insight
+ * written for an earlier version of the project comes back with `stale: true`.
+ */
+export const getSavedProjectInsight = async (project: Pick<Project, 'id'>): Promise<GeminiInsight | null> => {
+  const data = await postToAi({ projectId: project.id, peek: true });
+  if (data?.saved === false) return null;
+  if (typeof data?.review !== 'string' || typeof data?.impact !== 'string' || typeof data?.suggestion !== 'string') {
+    return null;
+  }
+  return data as GeminiInsight;
+};
+
 export interface ProjectSummaryDraft {
   /** Short one/two-sentence blurb for cards and the submission form. */
   description: string;

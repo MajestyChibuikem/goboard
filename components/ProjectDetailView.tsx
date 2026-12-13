@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getRejectionDocsPath } from '../shared/rejectionReasons';
 import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem } from '../types';
-import { generateProjectInsight } from '../services/geminiService';
+import { generateProjectInsight, getSavedProjectInsight } from '../services/geminiService';
 import { fetchRepoPullRequests, sameGitHubRepo } from '../services/githubService';
 import { getProjectBadges, formatDate } from '../services/utils';
 import { ArrowLeft, Github, Sparkles, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users, Handshake, Loader2 } from 'lucide-react';
@@ -68,6 +68,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const { toast } = useToast();
   const [insight, setInsight] = useState<GeminiInsight | null>(null);
   const [loadingInsight, setLoadingInsight] = useState(false);
+  // True when a refresh was asked for but the server could only send the older insight back.
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [activeImage, setActiveImage] = useState(project.imageUrl);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
@@ -135,13 +137,36 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     .filter(p => p.category === project.category && p.id !== project.id)
     .slice(0, 3);
 
-  // Works signed-out too: the server answers with a saved insight (no model call)
-  // and only asks for sign-in when it would have to write a new one.
+  // Show the saved insight, if there is one, as soon as the page opens. This only
+  // reads: the server never calls the AI for it, so it costs no one's allowance.
+  const isPublic = project.approvalStatus === 'approved' && !project.isSuspended;
+  useEffect(() => {
+    setInsight(null);
+    setRefreshFailed(false);
+    if (!isPublic) return;
+    let cancelled = false;
+    getSavedProjectInsight(project)
+      .then((saved) => {
+        // A click on Generate may have answered first: keep that one.
+        if (!cancelled && saved) setInsight((current) => current ?? saved);
+      })
+      .catch(() => {
+        // Nothing saved can be shown right now; Generate still works.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, isPublic]);
+
+  // Writing an insight needs a signed-in user (any saved one is already showing).
   const handleGenerateInsight = async () => {
+    if (!user) { onRequireAuth(); return; }
     setLoadingInsight(true);
     try {
       const data = await generateProjectInsight(project);
       setInsight(data);
+      setRefreshFailed(!!data.stale);
     } catch (err: any) {
       toast(err?.message || 'Could not generate an insight right now.', 'error');
     } finally {
@@ -830,7 +855,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 {(insight.stale || insight.generatedAt) && (
                   <p className="text-[11px] text-neutral-400 dark:text-neutral-500">
                     {insight.stale
-                      ? 'Written for an earlier version of this project. It could not be refreshed just now.'
+                      ? refreshFailed
+                        ? 'Written for an earlier version of this project. It could not be refreshed just now.'
+                        : 'Written for an earlier version of this project.'
                       : `Written by AI on ${new Date(insight.generatedAt as string).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.`}
                   </p>
                 )}
