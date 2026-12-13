@@ -16,7 +16,7 @@ export interface SavedInsight {
   review: string;
   impact: string;
   suggestion: string;
-  /** Model that wrote it, e.g. "llama-3.3-70b-versatile". */
+  /** Model that wrote it, e.g. "openai/gpt-oss-120b". */
   model: string;
   provider: string;
   contentHash: string;

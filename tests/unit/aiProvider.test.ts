@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { resolveAiProvider, generateStructuredJson } from '../../api/_lib/aiProvider';
+import { resolveAiProvider, generateStructuredJson, isGroqReasoningModel } from '../../api/_lib/aiProvider';
 
 const ENV_KEYS = ['AI_PROVIDER', 'GROQ_API_KEY', 'GROQ_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'API_KEY'];
 
@@ -44,7 +44,7 @@ describe('resolveAiProvider', () => {
     withEnv({ GROQ_API_KEY: 'groq-key' }, () => {
       const cfg = resolveAiProvider();
       expect(cfg?.name).toBe('groq');
-      expect(cfg?.model).toBe('llama-3.3-70b-versatile');
+      expect(cfg?.model).toBe('openai/gpt-oss-120b');
     });
   });
 
@@ -128,8 +128,35 @@ describe('generateStructuredJson', () => {
     expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
     expect(init.headers.Authorization).toBe('Bearer test-groq-key');
     const body = JSON.parse(init.body);
-    expect(body.model).toBe('llama-3.3-70b-versatile');
+    expect(body.model).toBe('openai/gpt-oss-120b');
     expect(body.response_format).toEqual({ type: 'json_object' });
+    // A reasoning model: room to think, kept short, and the thinking left out of the reply.
+    expect(body.reasoning_effort).toBe('low');
+    expect(body.include_reasoning).toBe(false);
+    expect(body.max_tokens).toBe(1024 + 2048);
+    expect(body.reasoning_format).toBeUndefined();
+  });
+
+  it('sends no reasoning settings to a model that does not reason', async () => {
+    process.env.GROQ_API_KEY = 'test-groq-key';
+    process.env.GROQ_MODEL = 'some-chat-model';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{"a":"b"}' } }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await generateStructuredJson({ prompt: 'x', jsonSchema: { name: 'x', properties: {}, required: [] }, maxOutputTokens: 500 });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.model).toBe('some-chat-model');
+    expect(body.max_tokens).toBe(500);
+    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.include_reasoning).toBeUndefined();
+  });
+
+  it('recognises the gpt-oss models as reasoning models', () => {
+    expect(isGroqReasoningModel('openai/gpt-oss-120b')).toBe(true);
+    expect(isGroqReasoningModel('openai/gpt-oss-20b')).toBe(true);
+    expect(isGroqReasoningModel('llama-3.3-70b-versatile')).toBe(false);
   });
 
   it('throws a descriptive error when Groq responds with an error status', async () => {
