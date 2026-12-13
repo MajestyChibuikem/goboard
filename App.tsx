@@ -89,9 +89,12 @@ const App: React.FC = () => {
   const [firestoreReady, setFirestoreReady] = useState(false);
   // Why the project list couldn't load, if it couldn't; retryProjects starts it again
   const [projectsError, setProjectsError] = useState<string | null>(null);
+  // True while Firestore is offline and no projects have loaded yet
+  const [projectsOffline, setProjectsOffline] = useState(false);
   const [projectsAttempt, setProjectsAttempt] = useState(0);
   const retryProjects = useCallback(() => {
     setProjectsError(null);
+    setProjectsOffline(false);
     setProjectsAttempt((n) => n + 1);
   }, []);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
@@ -149,7 +152,16 @@ const App: React.FC = () => {
     let unsub: (() => void) | undefined;
     try {
       const isAdmin = profile?.isAdmin || false;
-      unsub = subscribeToProjects((firestoreProjects) => {
+      unsub = subscribeToProjects((firestoreProjects, { fromCache }) => {
+        // Offline before anything loaded: Firestore reports an empty list from its
+        // cache. Say we're offline rather than "no projects". The listener carries on
+        // and fills the feed in when the connection returns.
+        if (fromCache && firestoreProjects.length === 0) {
+          setProjectsOffline(true);
+          setProjectsError('Projects will show up here as soon as your connection is back.');
+          return;
+        }
+        setProjectsOffline(false);
         const filtered = firestoreProjects.filter(project => {
           if (isAdmin) return true;
           if (user?.uid && project.authorUid === user.uid) return true;
@@ -356,6 +368,7 @@ const App: React.FC = () => {
     projects,
     firestoreReady,
     projectsError,
+    projectsOffline,
     retryProjects,
     userVotes,
     votingPending,
