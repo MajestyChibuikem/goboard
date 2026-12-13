@@ -68,6 +68,8 @@ export interface HomeContext {
   firestoreReady: boolean;
   /** Why the project list couldn't load (null when it did). */
   projectsError: string | null;
+  /** True while offline before any projects loaded (projectsError then says so). */
+  projectsOffline: boolean;
   retryProjects: () => void;
   userVotes: Set<string>;
   votingPending: Set<string>;
@@ -100,6 +102,7 @@ const HomePage: React.FC = () => {
     projects,
     firestoreReady,
     projectsError,
+    projectsOffline,
     retryProjects,
     userVotes,
     votingPending,
@@ -639,7 +642,11 @@ const HomePage: React.FC = () => {
           </div>
         )}
         {feedFailed ? (
-          <LoadError title="Couldn't load projects" message={projectsError} onRetry={retryProjects} />
+          <LoadError
+            title={projectsOffline ? "You're offline" : "Couldn't load projects"}
+            message={projectsError}
+            onRetry={retryProjects}
+          />
         ) : !firestoreReady ? (
           <ProjectGridSkeleton count={6} />
         ) : filteredProjects.length > 0 ? (

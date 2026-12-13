@@ -57,7 +57,12 @@ export async function getProjectBySlugOrId(slugOrId: string): Promise<Project | 
 // ─── Projects ───
 
 export function subscribeToProjects(
-  callback: (projects: Project[]) => void,
+  /**
+   * `fromCache` is true when Firestore answered from its cache instead of the server.
+   * Once it decides it's offline, it reports an empty cached list even though nothing
+   * has loaded, so an empty list from the cache means "offline", not "no projects".
+   */
+  callback: (projects: Project[], info: { fromCache: boolean }) => void,
   approvalFilter: 'approved' | 'pending' | 'all' = 'approved',
   isAdmin: boolean = false,
   userId?: string,
@@ -87,7 +92,7 @@ export function subscribeToProjects(
         projects = projects.filter(p => !p.isSuspended || (userId && p.authorUid === userId));
       }
 
-      callback(projects);
+      callback(projects, { fromCache: snapshot.metadata.fromCache });
     },
     (err) => {
       console.warn('subscribeToProjects index warning, falling back to in-memory sort:', err);
@@ -101,7 +106,7 @@ export function subscribeToProjects(
               projects = projects.filter(p => !p.isSuspended || (userId && p.authorUid === userId));
             }
             projects.sort((a, b) => new Date(b.datePosted).getTime() - new Date(a.datePosted).getTime());
-            callback(projects);
+            callback(projects, { fromCache: snapshot.metadata.fromCache });
           },
           (fallbackErr) => {
             reportDataError('projects', fallbackErr);
