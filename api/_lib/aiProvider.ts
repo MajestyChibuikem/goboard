@@ -17,8 +17,21 @@
 // it is never retried on another provider.
 //
 // Models are overridable with GROQ_MODEL / GEMINI_MODEL.
+//
+// Groq retires models (llama-3.3-70b-versatile, the old default, was shut down on
+// 2026-08-16 and every call then failed). See https://console.groq.com/docs/deprecations.
 
-const DEFAULT_GROQ_MODEL = 'llama-3.3-70b-versatile';
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
+
+/**
+ * Groq's reasoning models (gpt-oss) think before answering. Their thinking counts
+ * toward the output limit, so they get extra room, are asked to keep it short, and
+ * leave it out of the reply (only the JSON answer is wanted).
+ */
+const REASONING_HEADROOM_TOKENS = 2048;
+export function isGroqReasoningModel(model: string): boolean {
+  return /(^|\/)gpt-oss-/.test(model);
+}
 const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview';
 
 export type AiProviderName = 'groq' | 'gemini';
@@ -66,6 +79,7 @@ const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 async function groqGenerateJson(cfg: AiProviderConfig, req: StructuredJsonRequest): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
+  const reasoning = isGroqReasoningModel(cfg.model);
   try {
     const res = await fetch(GROQ_ENDPOINT, {
       method: 'POST',
@@ -86,7 +100,8 @@ async function groqGenerateJson(cfg: AiProviderConfig, req: StructuredJsonReques
         ],
         response_format: { type: 'json_object' },
         temperature: 0.3,
-        max_tokens: req.maxOutputTokens ?? 1024,
+        max_tokens: (req.maxOutputTokens ?? 1024) + (reasoning ? REASONING_HEADROOM_TOKENS : 0),
+        ...(reasoning && { reasoning_effort: 'low', include_reasoning: false }),
       }),
       signal: controller.signal,
     });
