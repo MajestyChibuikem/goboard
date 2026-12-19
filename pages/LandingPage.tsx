@@ -67,8 +67,14 @@ const LandingPage: React.FC = () => {
   };
 
   useEffect(() => {
+    // Fade the loader out, then remove it. The other dismissers skip a loader that's
+    // already fading, so if it stayed here a stalled fade (background tabs, screenshot
+    // tools) left a faint logo over the hero.
     const loadingScreen = document.getElementById('loading-screen');
-    if (loadingScreen) loadingScreen.classList.add('hidden');
+    if (!loadingScreen) return;
+    loadingScreen.classList.add('hidden');
+    // Not cleared on unmount: leaving the page mid-fade must still remove it.
+    setTimeout(() => loadingScreen.remove(), 400);
   }, []);
 
   useEffect(() => {
@@ -188,7 +194,7 @@ const LandingPage: React.FC = () => {
               onClick={handleBeginJourney}
               className="px-5 py-2 text-sm font-medium bg-white text-[#0a0a0a] rounded-full hover:bg-neutral-200 transition-colors"
             >
-              {user ? 'Dashboard' : 'Begin Journey'}
+              {user ? 'Dashboard' : 'Sign in'}
             </button>
           </div>
         </nav>

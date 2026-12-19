@@ -361,7 +361,7 @@ const HomePage: React.FC = () => {
                 : selectedCategory}
             </h1>
             <p className="text-sm text-neutral-400 dark:text-neutral-500 mt-1">
-              {feedFailed ? 'Projects from GoUni students' : (
+              {feedFailed ? 'Projects from GoUni students' : !firestoreReady ? 'Loading projects…' : (
                 <>{filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''} {showOpenToContributions ? 'welcoming student pull requests & commits' : levelScope === 'level' && myLevel ? `from ${myLevel} students` : 'from GoUni students'}</>
               )}
             </p>
