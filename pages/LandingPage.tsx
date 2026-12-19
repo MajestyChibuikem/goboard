@@ -210,12 +210,24 @@ const LandingPage: React.FC = () => {
               <span className="text-white font-normal not-italic">actions.</span>
             </h1>
 
-            <button
-              onClick={handleBeginJourney}
-              className="mt-12 px-8 py-3.5 text-[15px] font-medium bg-white text-[#0a0a0a] rounded-full hover:bg-neutral-200 transition-colors"
-            >
-              {user ? 'Go to Dashboard' : 'Begin Journey'}
-            </button>
+            <div className="mt-12 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                onClick={handleBeginJourney}
+                className="w-60 sm:w-auto px-8 py-3.5 text-[15px] font-medium bg-white text-[#0a0a0a] rounded-full hover:bg-neutral-200 transition-colors"
+              >
+                {user ? 'Go to Dashboard' : 'Begin Journey'}
+              </button>
+              {/* Signed-out visitors can browse without an account; signed-in users
+                  already land on the projects page from the button above. */}
+              {!user && (
+                <button
+                  onClick={() => navigate('/browse')}
+                  className="w-60 sm:w-auto px-8 py-3.5 text-[15px] font-medium text-white border border-white/25 rounded-full hover:bg-white/10 hover:border-white/40 transition-colors"
+                >
+                  Explore projects
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Scroll indicator */}
