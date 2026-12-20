@@ -772,6 +772,44 @@ describe('AI insights (projectInsights)', () => {
   });
 });
 
+describe('moderation reports (projectReviews)', () => {
+  const report = {
+    checks: [{ id: 'repo', level: 'pass', text: 'alice/shuttle is public.' }],
+    ai: null,
+    suggestion: { decision: 'approve', reasonCodes: [], notes: [] },
+    contentHash: 'abc123',
+    model: null,
+    provider: null,
+    generatedAt: '2026-12-20T09:00:00.000Z',
+  };
+
+  const seedReport = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'projectReviews', 'p1'), report);
+    });
+  };
+
+  it('admins can read one', async () => {
+    await seedReport();
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'projectReviews', 'p1')));
+  });
+
+  it('students, including the author, and signed-out visitors cannot', async () => {
+    await seedReport();
+    await assertFails(getDoc(doc(as(ALICE), 'projectReviews', 'p1')));
+    await assertFails(getDoc(doc(as(BOB), 'projectReviews', 'p1')));
+    await assertFails(getDoc(doc(anon(), 'projectReviews', 'p1')));
+  });
+
+  it('nobody writes one from the browser, not even an admin', async () => {
+    await seedReport();
+    await assertFails(setDoc(doc(as(ALICE), 'projectReviews', 'p2'), report));
+    await assertFails(setDoc(doc(as(ADMIN), 'projectReviews', 'p2'), report));
+    await assertFails(updateDoc(doc(as(ADMIN), 'projectReviews', 'p1'), { 'suggestion.decision': 'reject' }));
+    await assertFails(deleteDoc(doc(as(ADMIN), 'projectReviews', 'p1')));
+  });
+});
+
 describe('project summary', () => {
   const newProject = (extra: Record<string, unknown> = {}) => ({
     authorUid: ALICE,

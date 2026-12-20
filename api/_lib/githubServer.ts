@@ -2,7 +2,7 @@ import type { GitHubProfileData, GitHubRepoSummary, GitHubLanguageStat, GitHubRe
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
-function buildHeaders(serverToken?: string, userAccessToken?: string): Record<string, string> {
+export function buildHeaders(serverToken?: string, userAccessToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github.v3+json',
     'User-Agent': 'GoBoard-Academic-Platform',
@@ -222,7 +222,7 @@ export interface ServerRepoContext {
 
 const enc = encodeURIComponent;
 
-async function fetchReadmeRaw(headers: Record<string, string>, owner: string, repo: string): Promise<string | null> {
+export async function fetchReadmeRaw(headers: Record<string, string>, owner: string, repo: string): Promise<string | null> {
   // Preferred path: the GitHub API with the raw media type.
   try {
     const res = await fetch(`${GITHUB_API_BASE}/repos/${enc(owner)}/${enc(repo)}/readme`, {

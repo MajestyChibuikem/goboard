@@ -12,6 +12,7 @@ import {
 import { formatDate } from '../../services/utils';
 import { STATUS_CONFIG } from '../../constants';
 import type { ProjectQueueState } from './useProjectQueue';
+import { ModerationReport } from './ModerationReport';
 
 /** The "projects" tab of the admin page (moved out of AdminQueue.tsx unchanged). */
 export function ProjectsTab({
@@ -119,6 +120,14 @@ export function ProjectsTab({
                   </div>
                 </div>
               </div>
+
+              <ModerationReport
+                projectId={project.id}
+                onUseReason={(code) => {
+                  setRejectId(project.id);
+                  setRejectCode(code);
+                }}
+              />
 
               {rejectId === project.id && (
                 <div className="px-5 pb-3">

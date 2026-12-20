@@ -523,6 +523,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Moderation reports (issue #98) ──
+    // Written by the server when a project is submitted or edited: plain-code checks,
+    // the AI's view and a suggested decision. Admins only: the student never sees it,
+    // only the reasons an admin chooses when sending a project back.
+    match /projectReviews/{projectId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ── Campaign Submissions (Season 1) ──
 
     // ── Campaigns (admin editor) ──
