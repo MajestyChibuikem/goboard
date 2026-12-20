@@ -734,41 +734,61 @@ describe('self-votes', () => {
   });
 });
 
-describe('AI insights (projectInsights)', () => {
-  const insight = {
-    review: 'A clear pipeline.',
-    impact: 'Students wait less.',
-    suggestion: 'Cache the timetable.',
-    model: 'llama-3.3-70b-versatile',
-    provider: 'groq',
-    contentHash: 'abc123',
-    generatedAt: '2026-12-12T09:00:00.000Z',
-  };
+describe('old AI insights (projectInsights, retired)', () => {
+  const insight = { review: 'A clear pipeline.', impact: 'Students wait less.', suggestion: 'Cache the timetable.' };
 
-  const seedInsight = async () => {
+  it('nobody can read or write them any more', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'projectInsights', 'p1'), insight);
     });
+    await assertFails(getDoc(doc(anon(), 'projectInsights', 'p1')));
+    await assertFails(getDoc(doc(as(ALICE), 'projectInsights', 'p1')));
+    await assertFails(setDoc(doc(as(ADMIN), 'projectInsights', 'p2'), insight));
+  });
+});
+
+describe('"At a glance" summaries (projectGlance)', () => {
+  const glance = {
+    summary: 'A shuttle tracker for students.',
+    builtWith: 'A React app with a Node.js API.',
+    highlights: ['Live arrival times'],
+    contentHash: 'abc123',
+    model: 'openai/gpt-oss-120b',
+    provider: 'groq',
+    generatedAt: '2026-12-21T09:00:00.000Z',
   };
 
-  it('anyone can read a saved insight, signed in or not', async () => {
-    await seedInsight();
-    await assertSucceeds(getDoc(doc(anon(), 'projectInsights', 'p1')));
-    await assertSucceeds(getDoc(doc(as(BOB), 'projectInsights', 'p1')));
+  const seed = async (project: Record<string, unknown>) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'projects', 'p1'), { authorUid: ALICE, title: 'Shuttle', ...project });
+      await setDoc(doc(ctx.firestore(), 'projectGlance', 'p1'), glance);
+    });
+  };
+
+  it('anyone can read the summary of a public project', async () => {
+    await seed({ approvalStatus: 'approved' });
+    await assertSucceeds(getDoc(doc(anon(), 'projectGlance', 'p1')));
+    await assertSucceeds(getDoc(doc(as(BOB), 'projectGlance', 'p1')));
   });
 
-  it('students cannot create, change or delete one', async () => {
-    await seedInsight();
-    await assertFails(setDoc(doc(as(ALICE), 'projectInsights', 'p2'), insight));
-    await assertFails(updateDoc(doc(as(ALICE), 'projectInsights', 'p1'), { review: 'Changed.' }));
-    await assertFails(deleteDoc(doc(as(ALICE), 'projectInsights', 'p1')));
+  it('before approval or while suspended, only the author and admins can', async () => {
+    await seed({ approvalStatus: 'pending' });
+    await assertSucceeds(getDoc(doc(as(ALICE), 'projectGlance', 'p1')));
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'projectGlance', 'p1')));
+    await assertFails(getDoc(doc(as(BOB), 'projectGlance', 'p1')));
+    await assertFails(getDoc(doc(anon(), 'projectGlance', 'p1')));
+
+    await seed({ approvalStatus: 'approved', isSuspended: true });
+    await assertFails(getDoc(doc(as(BOB), 'projectGlance', 'p1')));
+    await assertSucceeds(getDoc(doc(as(ALICE), 'projectGlance', 'p1')));
   });
 
-  it('not even an admin can: only the server (Admin SDK) writes them', async () => {
-    await seedInsight();
-    await assertFails(setDoc(doc(as(ADMIN), 'projectInsights', 'p2'), insight));
-    await assertFails(updateDoc(doc(as(ADMIN), 'projectInsights', 'p1'), { review: 'Changed.' }));
-    await assertFails(deleteDoc(doc(as(ADMIN), 'projectInsights', 'p1')));
+  it('nobody writes it from the browser, not even the author or an admin', async () => {
+    await seed({ approvalStatus: 'approved' });
+    await assertFails(setDoc(doc(as(ALICE), 'projectGlance', 'p2'), glance));
+    await assertFails(updateDoc(doc(as(ALICE), 'projectGlance', 'p1'), { summary: 'The best app ever.' }));
+    await assertFails(setDoc(doc(as(ADMIN), 'projectGlance', 'p2'), glance));
+    await assertFails(deleteDoc(doc(as(ADMIN), 'projectGlance', 'p1')));
   });
 });
 

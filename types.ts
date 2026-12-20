@@ -120,20 +120,6 @@ export interface ProjectUpdate {
   authorUid?: string; // NEW: Track who posted the update
 }
 
-export interface GeminiInsight {
-  review: string;
-  impact: string;
-  suggestion: string;
-  /** Model that wrote the insight, e.g. "openai/gpt-oss-120b". */
-  model?: string;
-  /** ISO date the insight was written. */
-  generatedAt?: string;
-  /** True when it came from the server's cache instead of a fresh model call. */
-  cached?: boolean;
-  /** True when the project changed since the insight was written and it could not be refreshed. */
-  stale?: boolean;
-}
-
 export interface Badge {
   label: string;
   color: string;

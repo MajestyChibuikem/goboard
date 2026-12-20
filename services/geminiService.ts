@@ -1,7 +1,7 @@
-import { Project, GeminiInsight } from "../types";
 import { auth } from "./firebase";
 import { toModerationReport, type ModerationReport } from "../shared/moderationReport";
 import { toStudentFeedback, type StudentFeedback } from "../shared/studentFeedback";
+import { toProjectGlance, type ProjectGlance } from "../shared/projectGlance";
 
 /** An AI endpoint failure, with the status the server answered with (0 when it couldn't be reached). */
 export class AiRequestError extends Error {
@@ -57,27 +57,16 @@ async function postToAi(payload: Record<string, unknown>): Promise<any> {
  * project itself, reuses a saved insight while the project hasn't changed, and
  * otherwise writes one (which needs a signed-in user).
  */
-export const generateProjectInsight = async (project: Pick<Project, 'id'>): Promise<GeminiInsight> => {
-  const data = await postToAi({ projectId: project.id });
-  if (typeof data?.review !== 'string' || typeof data?.impact !== 'string' || typeof data?.suggestion !== 'string') {
-    throw new AiRequestError('The AI returned an incomplete insight. Please try again.', 502);
-  }
-  return data as GeminiInsight;
-};
-
 /**
- * The saved insight for a project, or null if none has been written yet. Never
- * writes one, so it's safe to call whenever a project page opens. A saved insight
- * written for an earlier version of the project comes back with `stale: true`.
+ * The "At a glance" summary for a project page. The server returns the saved one
+ * while the project is unchanged. When it's missing or out of date, a signed-in
+ * caller gets a new one written (a signed-out one gets the older one or null).
  */
-export const getSavedProjectInsight = async (project: Pick<Project, 'id'>): Promise<GeminiInsight | null> => {
-  const data = await postToAi({ projectId: project.id, peek: true });
-  if (data?.saved === false) return null;
-  if (typeof data?.review !== 'string' || typeof data?.impact !== 'string' || typeof data?.suggestion !== 'string') {
-    return null;
-  }
-  return data as GeminiInsight;
-};
+export async function getProjectGlance(projectId: string): Promise<{ glance: ProjectGlance; stale: boolean } | null> {
+  const data = await postToAi({ action: 'glance', projectId });
+  const glance = toProjectGlance(data?.glance);
+  return glance ? { glance, stale: data?.stale === true } : null;
+}
 
 export interface ProjectSummaryDraft {
   /** Short one/two-sentence blurb for cards and the submission form. */
@@ -109,14 +98,15 @@ export const generateProjectSummary = async (input: {
 };
 
 /**
- * Asks the server to write the admins' moderation report and the student's private
- * feedback for a project the signed-in student has just submitted or edited, so both
- * are ready before anyone looks (issue #98). Fire-and-forget: the student never sees
- * the report, and if either request fails it's written when the project is opened.
+ * Asks the server to write the admins' moderation report, the student's private
+ * feedback and the public "At a glance" summary for a project the signed-in student
+ * has just submitted or edited, so all three are ready before anyone looks (issue
+ * #98). Fire-and-forget: the student never sees the report, and if a request fails
+ * that piece is written when the project is opened.
  * The server skips anything already written for this version of the project.
  */
 export function queueSubmissionReviews(projectId: string): void {
-  for (const action of ['moderate', 'feedback'] as const) {
+  for (const action of ['moderate', 'feedback', 'glance'] as const) {
     postToAi({ action, projectId }).catch((err) => {
       console.warn(`The ${action} request didn't go through:`, err?.message || err);
     });

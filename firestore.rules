@@ -514,12 +514,30 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ── AI insights (server-written) ──
-    // One insight per version of a project, written by /api/insight. Insights only
-    // exist for approved projects, which are public already, so anyone may read
-    // one; only the server (Admin SDK) writes.
+    // ── Old AI insights (retired) ──
+    // The public Review / Impact / Suggestion, replaced by "At a glance" (issue #98).
+    // Nothing reads or writes these any more, and their criticism belongs in the
+    // student's private feedback, so they're no longer readable.
     match /projectInsights/{projectId} {
-      allow read: if true;
+      allow read, write: if false;
+    }
+
+    // ── "At a glance" summaries (issue #98) ──
+    // Written by the server when a project is submitted or edited. Readable by anyone
+    // once the project is public; before that (or while suspended) only by its author
+    // and admins. Nobody writes it from a browser.
+    match /projectGlance/{projectId} {
+      allow read: if isAdmin() || (
+        exists(/databases/$(database)/documents/projects/$(projectId)) && (
+          (
+            get(/databases/$(database)/documents/projects/$(projectId)).data.get('approvalStatus', '') == 'approved' &&
+            get(/databases/$(database)/documents/projects/$(projectId)).data.get('isSuspended', false) != true
+          ) || (
+            isSignedIn() &&
+            get(/databases/$(database)/documents/projects/$(projectId)).data.get('authorUid', '') == request.auth.uid
+          )
+        )
+      );
       allow write: if false;
     }
 

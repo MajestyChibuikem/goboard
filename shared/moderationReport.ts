@@ -2,7 +2,7 @@
 // code first, then the AI's view, then a suggested decision. Admins read it in the
 // Admin Queue; nothing here approves or rejects anything.
 //
-// Pure, like shared/projectInsight.ts: the checks, the prompt and the parsing of the
+// Pure, like shared/studentFeedback.ts: the checks, the prompt and the parsing of the
 // model's (untrusted) output are unit-tested without GitHub or a model. The server
 // side that gathers the facts and calls the model is api/_lib/moderation.ts.
 

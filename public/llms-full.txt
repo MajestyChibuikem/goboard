@@ -99,13 +99,13 @@ Your payout bank details (Bank Name, 10-digit Account Number, and Account Name) 
 - Placeholder or spam titles/descriptions.
 - Inappropriate content or committed API keys/passwords.
 
-### AI Project Insight & Drafts
-Every project page has an AI Project Insight (`/api/insight`). Clicking "Generate" evaluates the project and returns:
-1. **Technical Review**: Architecture and stack choices for the problem domain.
-2. **Potential Impact**: How the project benefits students, faculty, or real users.
-3. **Growth Suggestion**: Actionable next technical step or improvement.
+### AI on project pages & Drafts
+When a project is submitted or edited, the server (`/api/insight`) writes three things from its description and README:
+1. **At a glance** (public): a neutral summary of what the project is, who it's for, how it's built and what it does, next to the project's stage (from its status). It describes and never judges.
+2. **Private feedback** (the author and admins only): what already works, up to three specific improvements and one next step.
+3. **Moderation report** (admins only): plain-code checks, the AI's view and a suggested decision. Admins decide.
 
-An insight is written once per project and saved (`projectInsights/{projectId}`, keyed by a hash of the project's title, description and tech stack). The model is called again only after one of those changes. Until then every visitor, signed in or not, gets the saved copy without a model call. Writing a new insight needs a signed-in account and is rate-limited per user; the server reads the project itself, so the request carries only the project id. If the model is unavailable, a previously saved insight is shown (marked as written for an earlier version) or the page asks you to try again later.
+Each is written once per version of the project and saved (`projectGlance`, `projectFeedback` and `projectReviews`, keyed by the project id with a hash of its title, description, tech stack and links). The model is called again only after one of those changes, so page views cost nothing. A project without a summary gets one the first time a signed-in visitor opens it; signed-out visitors never cause a model call. If the model is unavailable, the previous version is shown, marked as written for an earlier version.
 
 The submission form can also **Draft with AI**: only when the student clicks the button, the server reads the linked GitHub repo's README and returns a short `description` (cards and form) and a longer `summary` (public project page). Both appear in the form to be edited or cleared before submitting, the summary is optional, and a draft never replaces text typed while it was being written. The draft endpoint requires a signed-in user and is rate-limited per user.
 *Note: AI output is advisory and editable; it does not alter student XP or lecturer marks. AI runs on Groq. Gemini is used only when `AI_PROVIDER=gemini` is set explicitly — it is never a fallback — and a failed call is not retried on another provider.*

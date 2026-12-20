@@ -59,7 +59,7 @@ The [in-app docs](https://goboard-psi.vercel.app/docs) are the full guide for st
   - a **Build Journey** that mixes the author's milestone posts with live GitHub commits
   - a stage bar: Idea → Building → Beta → Launched
   - upvotes, threaded comments with @mentions, and GitHub stars
-- **AI insight:** a short AI-written analysis of the project. It's written once and saved, so later visitors see it straight away.
+- **AI on project pages:** a neutral "At a glance" summary for everyone, private feedback that only the author and admins see, and a moderation report for admins. All three are written when a project is submitted or edited, and saved.
 - **Feed:** filter by category or "Open to PRs", and sort by new, top or most discussed. Search sits in the header.
 - **Open source on campus:** authors can mark a project as open to contributions and say what help they need, for example frontend, backend, UI/UX or docs.
 
@@ -159,8 +159,8 @@ Fill in `.env`. `.env.example` explains each value:
 |---|---|
 | `VITE_FIREBASE_*` | Everything: the Firebase web app config |
 | `VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET` | Image uploads |
-| `GROQ_API_KEY` (optional `GROQ_MODEL`) | AI insights and "Draft with AI" |
-| `FIREBASE_SERVICE_ACCOUNT` (the service-account JSON) | Server features: XP, quests, AI insights, handles |
+| `GROQ_API_KEY` (optional `GROQ_MODEL`) | AI summaries, feedback, moderation reports and "Draft with AI" |
+| `FIREBASE_SERVICE_ACCOUNT` (the service-account JSON) | Server features: XP, quests, AI summaries and reports, handles |
 | `GITHUB_TOKEN` | The GitHub relay and quest grading (avoids low rate limits) |
 | `DISCORD_*`, `CRON_SECRET` | Discord posts and the commit digest (optional) |
 
@@ -170,7 +170,7 @@ Then start the app:
 npm run dev       # http://localhost:3000
 ```
 
-The dev server also runs the main API routes: XP, quests, AI insight and project-name checks. The rest only run on Vercel.
+The dev server also runs the main API routes: XP, quests, AI (`/api/insight`) and project-name checks. The rest only run on Vercel.
 
 ```bash
 npm run build     # type-check, then build to dist/

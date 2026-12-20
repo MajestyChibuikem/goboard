@@ -3,10 +3,10 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getRejectionDocsPath } from '../shared/rejectionReasons';
 import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem } from '../types';
-import { generateProjectInsight, getSavedProjectInsight, queueSubmissionReviews } from '../services/geminiService';
+import { queueSubmissionReviews } from '../services/geminiService';
 import { fetchRepoPullRequests, sameGitHubRepo } from '../services/githubService';
 import { getProjectBadges, formatDate } from '../services/utils';
-import { ArrowLeft, Github, Sparkles, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users, Handshake, Loader2 } from 'lucide-react';
+import { ArrowLeft, Github, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users, Handshake, Loader2 } from 'lucide-react';
 import { Button } from './Button';
 import { CommentSection } from './CommentSection';
 import { ProjectTimeline } from './ProjectTimeline';
@@ -14,6 +14,7 @@ import { AddUpdateForm } from './AddUpdateForm';
 import { BlurredImage } from './BlurredImage';
 import { useAuth } from '../contexts/AuthContext';
 import { PrivateFeedback } from './PrivateFeedback';
+import { ProjectGlance } from './ProjectGlance';
 import { useToast } from './Toast';
 import {
   addComment as addCommentToFirestore,
@@ -36,7 +37,6 @@ import { UserAvatar } from './UserAvatar';
 import { ContributeModal } from './ContributeModal';
 import { ProjectStargazersModal } from './ProjectStargazersModal';
 import { useResolvedUser } from '../contexts/UserCacheContext';
-import { GeminiInsight } from '../types';
 import { STATUS_CONFIG, CONTRIBUTION_AREAS } from '../constants';
 import { useEscapeKey } from '../utils/useEscapeKey';
 
@@ -67,10 +67,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 }) => {
   const { user, profile } = useAuth();
   const { toast } = useToast();
-  const [insight, setInsight] = useState<GeminiInsight | null>(null);
-  const [loadingInsight, setLoadingInsight] = useState(false);
-  // True when a refresh was asked for but the server could only send the older insight back.
-  const [refreshFailed, setRefreshFailed] = useState(false);
   const [activeImage, setActiveImage] = useState(project.imageUrl);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
@@ -137,43 +133,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const similarProjects = allProjects
     .filter(p => p.category === project.category && p.id !== project.id)
     .slice(0, 3);
-
-  // Show the saved insight, if there is one, as soon as the page opens. This only
-  // reads: the server never calls the AI for it, so it costs no one's allowance.
-  const isPublic = project.approvalStatus === 'approved' && !project.isSuspended;
-  useEffect(() => {
-    setInsight(null);
-    setRefreshFailed(false);
-    if (!isPublic) return;
-    let cancelled = false;
-    getSavedProjectInsight(project)
-      .then((saved) => {
-        // A click on Generate may have answered first: keep that one.
-        if (!cancelled && saved) setInsight((current) => current ?? saved);
-      })
-      .catch(() => {
-        // Nothing saved can be shown right now; Generate still works.
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.id, isPublic]);
-
-  // Writing an insight needs a signed-in user (any saved one is already showing).
-  const handleGenerateInsight = async () => {
-    if (!user) { onRequireAuth(); return; }
-    setLoadingInsight(true);
-    try {
-      const data = await generateProjectInsight(project);
-      setInsight(data);
-      setRefreshFailed(!!data.stale);
-    } catch (err: any) {
-      toast(err?.message || 'Could not generate an insight right now.', 'error');
-    } finally {
-      setLoadingInsight(false);
-    }
-  };
 
   const authorUid = (project as any).authorUid as string | undefined;
   const author = useResolvedUser(authorUid, project.displayName || project.studentName, project.authorPhotoURL);
@@ -779,6 +738,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             )}
           </div>
 
+          {/* At a glance: the AI's neutral summary, once there is one */}
+          <ProjectGlance projectId={project.id} status={project.status} signedIn={!!user} />
+
           {/* Description */}
           <div className="mb-10">
             <div className="flex items-center justify-between mb-3">
@@ -832,53 +794,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {(isProjectAuthor || profile?.isAdmin) && (
             <PrivateFeedback projectId={project.id} viewer={isProjectAuthor ? 'author' : 'admin'} />
           )}
-
-          {/* AI Insight */}
-          <div className="bg-gradient-to-br from-indigo-50/80 to-violet-50/50 dark:from-indigo-950/30 dark:to-violet-950/20 rounded-2xl p-6 mb-10 border border-indigo-100/60 dark:border-indigo-900/40">
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-indigo-100 dark:bg-indigo-900/60 rounded-lg flex items-center justify-center">
-                  <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                </div>
-                <span className="text-[13px] font-bold text-neutral-900 dark:text-white">AI Analysis</span>
-              </div>
-              {(!insight || insight.stale) && (
-                <Button size="sm" onClick={handleGenerateInsight} isLoading={loadingInsight} variant="primary" className="rounded-xl">
-                  {insight?.stale ? 'Refresh' : 'Generate'}
-                </Button>
-              )}
-            </div>
-
-            {insight ? (
-              <div className="space-y-4 animate-fade-up">
-                <div>
-                  <div className="text-[11px] font-bold text-indigo-500 uppercase tracking-wider mb-1">Review</div>
-                  <p className="text-[14px] text-neutral-700 dark:text-neutral-300 leading-relaxed">{insight.review}</p>
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold text-indigo-500 uppercase tracking-wider mb-1">Impact</div>
-                  <p className="text-[14px] text-neutral-700 dark:text-neutral-300 leading-relaxed">{insight.impact}</p>
-                </div>
-                <div className="bg-white/60 dark:bg-neutral-900/60 rounded-xl p-4 border border-indigo-100/60 dark:border-indigo-900/40">
-                  <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1">Suggestion</div>
-                  <p className="text-[14px] text-neutral-600 dark:text-neutral-300 italic leading-relaxed">"{insight.suggestion}"</p>
-                </div>
-                {(insight.stale || insight.generatedAt) && (
-                  <p className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    {insight.stale
-                      ? refreshFailed
-                        ? 'Written for an earlier version of this project. It could not be refreshed just now.'
-                        : 'Written for an earlier version of this project.'
-                      : `Written by AI on ${new Date(insight.generatedAt as string).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.`}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-[13px] text-neutral-400 dark:text-neutral-500">
-                Get an AI-powered evaluation of technical merit and potential impact.
-              </p>
-            )}
-          </div>
 
           {/* Comments */}
           <CommentSection
