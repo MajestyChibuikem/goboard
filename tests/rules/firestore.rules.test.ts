@@ -810,6 +810,52 @@ describe('moderation reports (projectReviews)', () => {
   });
 });
 
+describe('student feedback (projectFeedback)', () => {
+  const feedback = {
+    strengths: 'A clear idea.',
+    improvements: ['Explain how to run it.'],
+    nextStep: 'Add a README section on setup.',
+    contentHash: 'abc123',
+    model: 'openai/gpt-oss-120b',
+    provider: 'groq',
+    generatedAt: '2026-12-20T09:00:00.000Z',
+  };
+
+  const seed = async (withProject = true) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      if (withProject) {
+        await setDoc(doc(ctx.firestore(), 'projects', 'p1'), { authorUid: ALICE, title: 'Shuttle', approvalStatus: 'pending' });
+      }
+      await setDoc(doc(ctx.firestore(), 'projectFeedback', 'p1'), feedback);
+    });
+  };
+
+  it("the project's author and admins can read it", async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(as(ALICE), 'projectFeedback', 'p1')));
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'projectFeedback', 'p1')));
+  });
+
+  it('other students and signed-out visitors cannot', async () => {
+    await seed();
+    await assertFails(getDoc(doc(as(BOB), 'projectFeedback', 'p1')));
+    await assertFails(getDoc(doc(anon(), 'projectFeedback', 'p1')));
+  });
+
+  it('nobody but an admin can read feedback whose project is gone', async () => {
+    await seed(false);
+    await assertFails(getDoc(doc(as(ALICE), 'projectFeedback', 'p1')));
+  });
+
+  it('nobody writes it from the browser, not even the author or an admin', async () => {
+    await seed();
+    await assertFails(setDoc(doc(as(ALICE), 'projectFeedback', 'p2'), feedback));
+    await assertFails(updateDoc(doc(as(ALICE), 'projectFeedback', 'p1'), { strengths: 'Perfect.' }));
+    await assertFails(setDoc(doc(as(ADMIN), 'projectFeedback', 'p2'), feedback));
+    await assertFails(deleteDoc(doc(as(ADMIN), 'projectFeedback', 'p1')));
+  });
+});
+
 describe('project summary', () => {
   const newProject = (extra: Record<string, unknown> = {}) => ({
     authorUid: ALICE,

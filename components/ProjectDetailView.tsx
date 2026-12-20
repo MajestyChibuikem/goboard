@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getRejectionDocsPath } from '../shared/rejectionReasons';
 import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem } from '../types';
-import { generateProjectInsight, getSavedProjectInsight, queueModerationReport } from '../services/geminiService';
+import { generateProjectInsight, getSavedProjectInsight, queueSubmissionReviews } from '../services/geminiService';
 import { fetchRepoPullRequests, sameGitHubRepo } from '../services/githubService';
 import { getProjectBadges, formatDate } from '../services/utils';
 import { ArrowLeft, Github, Sparkles, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users, Handshake, Loader2 } from 'lucide-react';
@@ -13,6 +13,7 @@ import { ProjectTimeline } from './ProjectTimeline';
 import { AddUpdateForm } from './AddUpdateForm';
 import { BlurredImage } from './BlurredImage';
 import { useAuth } from '../contexts/AuthContext';
+import { PrivateFeedback } from './PrivateFeedback';
 import { useToast } from './Toast';
 import {
   addComment as addCommentToFirestore,
@@ -183,7 +184,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     setResubmitting(true);
     try {
       await resubmitProject(project.id);
-      queueModerationReport(project.id);
+      queueSubmissionReviews(project.id);
       onUpdateProject({ ...project, approvalStatus: 'pending', resubmittedAt: new Date().toISOString() });
       toast('Sent back for review. An admin will take another look.', 'success');
     } catch (err) {
@@ -335,8 +336,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     setIsProcessing(true);
     try {
       await updateProjectDescription(project.id, user.uid, editedDescription.trim());
-      // A rewritten description gets a fresh moderation report (the server skips it if nothing changed).
-      queueModerationReport(project.id);
+      // A rewritten description gets a fresh report and feedback (the server skips them if nothing changed).
+      queueSubmissionReviews(project.id);
       onUpdateProject({ ...project, description: editedDescription.trim() });
       toast('Description updated!', 'success');
       setShowEditDescriptionModal(false);
@@ -435,8 +436,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         contributionAreas: areas,
         contributionNeedsNote: needsNote,
       });
-      // New details (or a new repo) get a fresh moderation report; unchanged ones are skipped.
-      queueModerationReport(project.id);
+      // New details (or a new repo) get a fresh report and feedback; unchanged ones are skipped.
+      queueSubmissionReviews(project.id);
 
       const updatedProject: Project = {
         ...project,
@@ -826,6 +827,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               currentUserUid={user?.uid}
             />
           </div>
+
+          {/* Private feedback: the author and admins only (the server refuses anyone else) */}
+          {(isProjectAuthor || profile?.isAdmin) && (
+            <PrivateFeedback projectId={project.id} viewer={isProjectAuthor ? 'author' : 'admin'} />
+          )}
 
           {/* AI Insight */}
           <div className="bg-gradient-to-br from-indigo-50/80 to-violet-50/50 dark:from-indigo-950/30 dark:to-violet-950/20 rounded-2xl p-6 mb-10 border border-indigo-100/60 dark:border-indigo-900/40">

@@ -302,11 +302,11 @@ const App: React.FC = () => {
     if (!user) return;
     try {
       const projectId = await createProject(newProjectData, user.uid);
-      // The admins' moderation report is written now, so it's ready when they look.
+      // The admins' moderation report and the student's feedback are written now.
       // Loaded on demand to keep it out of the first download.
       if (projectId) {
         import('./services/geminiService')
-          .then((m) => m.queueModerationReport(projectId))
+          .then((m) => m.queueSubmissionReviews(projectId))
           .catch(() => {});
       }
       toast("Project submitted for review! We'll let you know once an admin has checked it.", 'success');
