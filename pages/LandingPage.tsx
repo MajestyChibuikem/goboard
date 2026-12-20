@@ -25,7 +25,13 @@ const LandingPage: React.FC = () => {
   usePageTitle();
   const navigate = useNavigate();
   const { user, profile } = useAuth();
-  const sectionsRef = useRef<(HTMLDivElement | null)[]>([]);
+  // Sections that fade in on scroll. Each one adds itself, so there are no
+  // hand-numbered slots to collide (two sections once shared a slot and the
+  // "Level Up" section never appeared).
+  const sectionsRef = useRef(new Set<HTMLDivElement>());
+  const trackSection = (el: HTMLDivElement | null) => {
+    if (el) sectionsRef.current.add(el);
+  };
   const [activeTab, setActiveTab] = useState(0);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const pendingRedirect = useRef(false);
@@ -86,7 +92,7 @@ const LandingPage: React.FC = () => {
       },
       { threshold: 0.12 }
     );
-    sectionsRef.current.forEach((el) => el && observer.observe(el));
+    sectionsRef.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, []);
 
@@ -252,7 +258,7 @@ const LandingPage: React.FC = () => {
       ═══════════════════════════════════════════ */}
       <section className="bg-[#0a0a0a] text-white px-6 py-24">
         <div
-          ref={(el) => { sectionsRef.current[0] = el; }}
+          ref={trackSection}
           className="landing-section max-w-[1200px] mx-auto"
         >
           {/* Tag */}
@@ -309,7 +315,7 @@ const LandingPage: React.FC = () => {
       ═══════════════════════════════════════════ */}
       <section className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white px-6 py-24 transition-colors">
         <div
-          ref={(el) => { sectionsRef.current[1] = el; }}
+          ref={trackSection}
           className="landing-section max-w-[1200px] mx-auto"
         >
           {/* Tag */}
@@ -379,7 +385,7 @@ const LandingPage: React.FC = () => {
       ═══════════════════════════════════════════ */}
       <section className="bg-[#fafafa] dark:bg-neutral-950 text-neutral-900 dark:text-white px-6 py-24 transition-colors">
         <div
-          ref={(el) => { sectionsRef.current[2] = el; }}
+          ref={trackSection}
           className="landing-section max-w-[1200px] mx-auto"
         >
           {/* Tag */}
@@ -448,7 +454,7 @@ const LandingPage: React.FC = () => {
       ═══════════════════════════════════════════ */}
       <section className="bg-[#0a0a0a] text-white px-6 py-24">
         <div
-          ref={(el) => { sectionsRef.current[4] = el; }}
+          ref={trackSection}
           className="landing-section max-w-[1200px] mx-auto"
         >
           {/* Tag */}
@@ -524,7 +530,7 @@ const LandingPage: React.FC = () => {
       ═══════════════════════════════════════════ */}
       <section className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white px-6 py-24 transition-colors">
         <div
-          ref={(el) => { sectionsRef.current[3] = el; }}
+          ref={trackSection}
           className="landing-section max-w-[1200px] mx-auto"
         >
           {/* Tag */}
@@ -564,7 +570,7 @@ const LandingPage: React.FC = () => {
         {/* Left — dark CTA */}
         <div className="flex-1 bg-[#0a0a0a] text-white px-10 md:px-16 py-20 flex flex-col justify-end">
           <div
-            ref={(el) => { sectionsRef.current[4] = el; }}
+            ref={trackSection}
             className="landing-section max-w-lg"
           >
             <div className="flex items-center gap-2 mb-6">
