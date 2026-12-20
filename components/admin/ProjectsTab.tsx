@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 import { formatDate } from '../../services/utils';
 import { STATUS_CONFIG } from '../../constants';
-import type { ProjectQueueState } from './useProjectQueue';
 import { ModerationReport } from './ModerationReport';
+import type { ProjectQueueState } from './useProjectQueue';
 
 /** The "projects" tab of the admin page (moved out of AdminQueue.tsx unchanged). */
 export function ProjectsTab({
