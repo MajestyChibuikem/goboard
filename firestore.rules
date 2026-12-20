@@ -532,6 +532,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Private feedback for the student (issue #98) ──
+    // Written by the server when a project is submitted or edited. The project's
+    // author and admins can read it; nobody else, and nobody writes it from a browser.
+    match /projectFeedback/{projectId} {
+      allow read: if isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.get('authorUid', '') == request.auth.uid
+      );
+      allow write: if false;
+    }
+
     // ── Campaign Submissions (Season 1) ──
 
     // ── Campaigns (admin editor) ──

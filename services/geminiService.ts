@@ -1,6 +1,7 @@
 import { Project, GeminiInsight } from "../types";
 import { auth } from "./firebase";
 import { toModerationReport, type ModerationReport } from "../shared/moderationReport";
+import { toStudentFeedback, type StudentFeedback } from "../shared/studentFeedback";
 
 /** An AI endpoint failure, with the status the server answered with (0 when it couldn't be reached). */
 export class AiRequestError extends Error {
@@ -108,15 +109,29 @@ export const generateProjectSummary = async (input: {
 };
 
 /**
- * Asks the server to write the moderation report for a project the signed-in student
- * has just submitted or edited, so it's ready before an admin looks (issue #98).
- * Fire-and-forget: the student never sees the report, and if this fails the Admin
- * Queue has it written when an admin opens the project.
+ * Asks the server to write the admins' moderation report and the student's private
+ * feedback for a project the signed-in student has just submitted or edited, so both
+ * are ready before anyone looks (issue #98). Fire-and-forget: the student never sees
+ * the report, and if either request fails it's written when the project is opened.
+ * The server skips anything already written for this version of the project.
  */
-export function queueModerationReport(projectId: string): void {
-  postToAi({ action: 'moderate', projectId }).catch((err) => {
-    console.warn('Moderation report not requested:', err?.message || err);
-  });
+export function queueSubmissionReviews(projectId: string): void {
+  for (const action of ['moderate', 'feedback'] as const) {
+    postToAi({ action, projectId }).catch((err) => {
+      console.warn(`The ${action} request didn't go through:`, err?.message || err);
+    });
+  }
+}
+
+/**
+ * Private feedback on a project, for its author or an admin. The server reuses the
+ * saved feedback while the project hasn't changed and writes new feedback otherwise.
+ */
+export async function getStudentFeedback(projectId: string): Promise<{ feedback: StudentFeedback; stale: boolean }> {
+  const data = await postToAi({ action: 'feedback', projectId });
+  const feedback = toStudentFeedback(data?.feedback);
+  if (!feedback) throw new AiRequestError('The feedback came back incomplete. Try again.', 0);
+  return { feedback, stale: data?.stale === true };
 }
 
 /**
