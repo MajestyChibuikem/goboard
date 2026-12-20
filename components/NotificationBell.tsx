@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { m as motion, AnimatePresence } from 'framer-motion';
-import { Bell } from 'lucide-react';
+import { Bell, WifiOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToUserNotifications, markNotificationAsViewed } from '../services/firestoreService';
 import { Notification } from '../types';
@@ -28,21 +28,41 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   useEscapeKey(() => setShowDropdown(false), showDropdown);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  // 'offline': Firestore answered from its (empty) cache because there's no
+  // connection, so "No notifications yet" would be wrong.
+  const [status, setStatus] = useState<'ready' | 'offline' | 'error'>('ready');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!user) {
       setNotifications([]);
+      setStatus('ready');
       setLoading(false);
       return;
     }
 
-    const unsub = subscribeToUserNotifications(user.uid, (notifs) => {
-      setNotifications(notifs);
-      setLoading(false);
-    });
+    setLoading(true);
+    setStatus('ready');
+    const unsub = subscribeToUserNotifications(
+      user.uid,
+      (notifs, { fromCache }) => {
+        setLoading(false);
+        // The listener carries on and fills the list in when the connection returns.
+        if (fromCache && notifs.length === 0) {
+          setStatus('offline');
+          return;
+        }
+        setNotifications(notifs);
+        setStatus('ready');
+      },
+      () => {
+        setStatus('error');
+        setLoading(false);
+      }
+    );
 
     return unsub;
-  }, [user]);
+  }, [user, attempt]);
 
   // Mark all unread as viewed when dropdown is opened
   useEffect(() => {
@@ -101,6 +121,23 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 <div className="inline-block animate-spin">
                   <Bell className="w-5 h-5" />
                 </div>
+              </div>
+            ) : status === 'offline' ? (
+              <div role="status" className="p-8 text-center text-neutral-400 dark:text-neutral-500">
+                <WifiOff className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                <p className="text-sm font-medium text-neutral-600 dark:text-neutral-300">You're offline</p>
+                <p className="text-xs mt-1">Notifications will show up when your connection is back.</p>
+              </div>
+            ) : status === 'error' ? (
+              <div role="alert" className="p-8 text-center text-neutral-400 dark:text-neutral-500">
+                <p className="text-sm font-medium text-neutral-600 dark:text-neutral-300">Couldn't load notifications</p>
+                <button
+                  type="button"
+                  onClick={() => setAttempt((n) => n + 1)}
+                  className="mt-2 text-xs font-semibold underline underline-offset-2 text-neutral-700 dark:text-neutral-200 cursor-pointer"
+                >
+                  Try again
+                </button>
               </div>
             ) : notifications.length === 0 ? (
               <div className="p-8 text-center text-neutral-400 dark:text-neutral-500">

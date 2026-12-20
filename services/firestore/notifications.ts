@@ -111,7 +111,14 @@ export async function deleteExpiredNotifications(userId: string) {
 
 export function subscribeToUserNotifications(
   userId: string,
-  callback: (notifications: Notification[]) => void
+  /**
+   * `fromCache` is true when Firestore answered from its cache. Once it decides it's
+   * offline it reports an empty cached list, so empty + fromCache means "offline",
+   * not "no notifications".
+   */
+  callback: (notifications: Notification[], info: { fromCache: boolean }) => void,
+  /** Called when notifications can't be loaded at all (the listener has stopped). */
+  onError?: (err: unknown) => void
 ) {
   const userNotifRef = collection(db, 'users', userId, 'notifications');
   const q = query(userNotifRef, orderBy('createdAt', 'desc'));
@@ -121,8 +128,11 @@ export function subscribeToUserNotifications(
       id: doc.id,
       ...doc.data(),
     })) as Notification[];
-    callback(notifications);
-  }, (err) => reportDataError('notifications', err));
+    callback(notifications, { fromCache: snapshot.metadata.fromCache });
+  }, (err) => {
+    reportDataError('notifications', err);
+    onError?.(err);
+  });
 }
 
 /** Keeps only tags still in the text; drops the field when there are none (Firestore rejects undefined). */

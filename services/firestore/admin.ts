@@ -203,6 +203,10 @@ export async function updateProjectDetails(
   await updateDoc(projectRef, fields);
 }
 
-export function subscribeToPendingProjects(callback: (projects: Project[]) => void) {
-  return subscribeToProjects(callback, 'pending');
+/** Projects waiting for review. See subscribeToProjects for what `fromCache` means. */
+export function subscribeToPendingProjects(
+  callback: (projects: Project[], info: { fromCache: boolean }) => void,
+  onError?: (err: unknown) => void
+) {
+  return subscribeToProjects(callback, 'pending', false, undefined, onError);
 }

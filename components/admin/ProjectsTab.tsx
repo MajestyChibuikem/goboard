@@ -12,6 +12,7 @@ import {
 import { formatDate } from '../../services/utils';
 import { STATUS_CONFIG } from '../../constants';
 import type { ProjectQueueState } from './useProjectQueue';
+import { LoadError } from '../LoadError';
 
 /** The "projects" tab of the admin page (moved out of AdminQueue.tsx unchanged). */
 export function ProjectsTab({
@@ -23,6 +24,9 @@ export function ProjectsTab({
 }) {
   const {
     pendingProjects,
+    queueStatus,
+    queueError,
+    retryQueue,
     processing,
     rejectId,
     setRejectId,
@@ -52,7 +56,24 @@ export function ProjectsTab({
       </div>
       )}
 
-      {pendingProjects.length === 0 ? (
+      {queueStatus === 'loading' ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading the review queue">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-40 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+          ))}
+        </div>
+      ) : queueStatus === 'offline' ? (
+        <LoadError
+          title="You're offline"
+          message="Projects waiting for review will show up here as soon as your connection is back."
+        />
+      ) : queueStatus === 'error' ? (
+        <LoadError
+          title="Couldn't load the review queue"
+          message={queueError ?? 'Something went wrong loading this. Please try again.'}
+          onRetry={retryQueue}
+        />
+      ) : pendingProjects.length === 0 ? (
         <div className="text-center py-16 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800">
           <Clock className="w-10 h-10 text-neutral-200 dark:text-neutral-700 mx-auto mb-3" />
           <p className="text-[14px] font-medium text-neutral-900 dark:text-white mb-1">
