@@ -3,6 +3,15 @@ import { createRateLimiter } from './_lib/rateLimit.js';
 import { insightContentHash, readSavedInsight, saveInsight, type SavedInsight } from './_lib/insightCache.js';
 import { buildProjectSummaryPrompt, parseProjectSummaryResponse } from '../shared/projectSummary.js';
 import { buildProjectInsightPrompt, parseInsightResponse, INSIGHT_SCHEMA } from '../shared/projectInsight.js';
+import {
+  buildModerationChecks,
+  buildModerationPrompt,
+  combineSuggestion,
+  parseModerationResponse,
+  MODERATION_SCHEMA,
+  type ModerationAiView,
+  type ModerationReport,
+} from '../shared/moderationReport.js';
 
 // Both actions here call a paid model, so each signed-in user gets a fixed number
 // of model calls an hour. A saved insight is returned before the limiter is
@@ -11,6 +20,8 @@ import { buildProjectInsightPrompt, parseInsightResponse, INSIGHT_SCHEMA } from 
 const MODEL_CALLS_PER_HOUR = 30;
 const describeLimiter = createRateLimiter(MODEL_CALLS_PER_HOUR, 60 * 60 * 1000);
 const insightLimiter = createRateLimiter(MODEL_CALLS_PER_HOUR, 60 * 60 * 1000);
+// Moderation reports: a student triggers one per submission or edit, an admin may re-run.
+const moderationLimiter = createRateLimiter(20, 60 * 60 * 1000);
 
 const REPO_FULL_NAME_RE = /^[A-Za-z0-9_.-]{1,120}\/[A-Za-z0-9_.-]{1,120}$/;
 const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -233,6 +244,117 @@ async function handleInsight(req: any, res: any, body: any) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────
+// Moderation report (issue #98): { action: 'moderate', projectId, refresh? }
+//
+// Sent by the student's browser right after they submit or edit (so the report is
+// ready before an admin looks), and by the Admin Queue when it shows a project.
+// Plain-code checks come first; then the AI's view of safety, honesty and quality;
+// then a suggested decision. Nothing is approved or rejected here: an admin decides.
+//
+// Only admins get the report back. The author's request just has it written: they
+// get { ok: true } and never see what it says.
+// ─────────────────────────────────────────────────────────────
+async function handleModerate(req: any, res: any, body: any) {
+  const projectId = typeof body?.projectId === 'string' ? body.projectId.trim() : '';
+  if (!PROJECT_ID_RE.test(projectId)) {
+    return res.status(400).json({ error: 'projectId is required.' });
+  }
+
+  const { verifyAuth, AuthError, hasServiceAccountCredentials, getAdminDb, isAdminCaller } = await import('./_lib/admin.js');
+  let token: Awaited<ReturnType<typeof verifyAuth>>;
+  try {
+    token = await verifyAuth(req);
+  } catch (err: any) {
+    const status = err instanceof AuthError ? err.status : err?.status || 401;
+    return res.status(status).json({ error: 'Sign in first.' });
+  }
+  if (!hasServiceAccountCredentials()) {
+    console.error('[moderation] Firebase Admin credentials are not configured.');
+    return res.status(503).json({ error: 'Moderation reports are temporarily unavailable.' });
+  }
+
+  const { moderationContentHash, readSavedReview, saveReview, gatherFacts } = await import('./_lib/moderation.js');
+  const db = getAdminDb();
+
+  let project: Record<string, any>;
+  let isAdmin: boolean;
+  let saved: ModerationReport | null;
+  try {
+    const [snap, admin, savedReview] = await Promise.all([
+      db.collection('projects').doc(projectId).get(),
+      isAdminCaller(token, db),
+      readSavedReview(db, projectId),
+    ]);
+    project = (snap.exists ? snap.data() : null) || {};
+    isAdmin = admin;
+    saved = savedReview;
+    // Same answer for a missing project and someone else's.
+    if (!snap.exists || (!isAdmin && project.authorUid !== token.uid)) {
+      return res.status(404).json({ error: 'Project not found.' });
+    }
+  } catch (err) {
+    console.error('[moderation] could not read the project:', err);
+    return res.status(503).json({ error: 'Moderation reports are temporarily unavailable.' });
+  }
+
+  const reply = (report: ModerationReport, extra: Record<string, unknown> = {}) =>
+    isAdmin ? res.status(200).json({ report, ...extra }) : res.status(200).json({ ok: true });
+
+  const contentHash = moderationContentHash(project);
+  const current = !!saved && saved.contentHash === contentHash;
+  // Only an admin can ask for a fresh report of an unchanged project.
+  if (current && !(isAdmin && body?.refresh === true)) {
+    return reply(saved!, { cached: true });
+  }
+
+  if (!moderationLimiter.check(token.uid)) {
+    if (isAdmin && saved) return reply(saved, { stale: !current });
+    return res.status(429).json({ error: 'Too many checks this hour. Please try again later.' });
+  }
+
+  const gathered = await gatherFacts(db, projectId, project);
+  const checks = buildModerationChecks(gathered.facts);
+
+  // The AI's view is optional: without it the report still has the facts.
+  const provider = resolveAiProvider();
+  let ai: ModerationAiView | null = null;
+  if (provider) {
+    try {
+      const text = await generateStructuredJson({
+        prompt: buildModerationPrompt({
+          title: project.title,
+          description: project.description,
+          techStack: project.techStack,
+          category: project.category,
+          repoFullName: gathered.facts.repoFullName,
+          repoDescription: gathered.repoDescription,
+          topLevelFiles: gathered.topLevelFiles,
+          readme: gathered.readme,
+        }),
+        jsonSchema: MODERATION_SCHEMA,
+        maxOutputTokens: 1024,
+      });
+      ai = parseModerationResponse(text);
+      if (!ai) console.error('[moderation] model returned an unusable payload');
+    } catch (err) {
+      console.error('[moderation] AI call failed:', err);
+    }
+  }
+
+  const report: ModerationReport = {
+    checks,
+    ai,
+    suggestion: combineSuggestion(checks, ai),
+    contentHash,
+    model: ai && provider ? provider.model : null,
+    provider: ai && provider ? provider.name : null,
+    generatedAt: new Date().toISOString(),
+  };
+  await saveReview(db, projectId, report);
+  return reply(report, { cached: false });
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -244,6 +366,9 @@ export default async function handler(req: any, res: any) {
 
   if (body?.action === 'describe') {
     return handleDescribe(req, res, body);
+  }
+  if (body?.action === 'moderate') {
+    return handleModerate(req, res, body);
   }
   return handleInsight(req, res, body);
 }

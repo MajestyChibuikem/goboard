@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { formatDate } from '../../services/utils';
 import { STATUS_CONFIG } from '../../constants';
+import { ModerationReport } from './ModerationReport';
 import type { ProjectQueueState } from './useProjectQueue';
 import { LoadError } from '../LoadError';
 
@@ -140,6 +141,14 @@ export function ProjectsTab({
                   </div>
                 </div>
               </div>
+
+              <ModerationReport
+                projectId={project.id}
+                onUseReason={(code) => {
+                  setRejectId(project.id);
+                  setRejectCode(code);
+                }}
+              />
 
               {rejectId === project.id && (
                 <div className="px-5 pb-3">

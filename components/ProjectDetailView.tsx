@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getRejectionDocsPath } from '../shared/rejectionReasons';
 import { Project, Comment, ProjectUpdate, ProjectStatus, GitHubPullRequestItem } from '../types';
-import { generateProjectInsight, getSavedProjectInsight } from '../services/geminiService';
+import { generateProjectInsight, getSavedProjectInsight, queueModerationReport } from '../services/geminiService';
 import { fetchRepoPullRequests, sameGitHubRepo } from '../services/githubService';
 import { getProjectBadges, formatDate } from '../services/utils';
 import { ArrowLeft, Github, Sparkles, Monitor, ChevronUp, AlertCircle, Trash2, X, GitPullRequest, GitMerge, GitFork, Star, RefreshCw, ExternalLink, CheckCircle2, Users, Handshake, Loader2 } from 'lucide-react';
@@ -183,6 +183,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     setResubmitting(true);
     try {
       await resubmitProject(project.id);
+      queueModerationReport(project.id);
       onUpdateProject({ ...project, approvalStatus: 'pending', resubmittedAt: new Date().toISOString() });
       toast('Sent back for review. An admin will take another look.', 'success');
     } catch (err) {
@@ -334,6 +335,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     setIsProcessing(true);
     try {
       await updateProjectDescription(project.id, user.uid, editedDescription.trim());
+      // A rewritten description gets a fresh moderation report (the server skips it if nothing changed).
+      queueModerationReport(project.id);
       onUpdateProject({ ...project, description: editedDescription.trim() });
       toast('Description updated!', 'success');
       setShowEditDescriptionModal(false);
@@ -432,6 +435,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         contributionAreas: areas,
         contributionNeedsNote: needsNote,
       });
+      // New details (or a new repo) get a fresh moderation report; unchanged ones are skipped.
+      queueModerationReport(project.id);
 
       const updatedProject: Project = {
         ...project,

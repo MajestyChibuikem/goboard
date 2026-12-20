@@ -1,5 +1,6 @@
 import { Project, GeminiInsight } from "../types";
 import { auth } from "./firebase";
+import { toModerationReport, type ModerationReport } from "../shared/moderationReport";
 
 /** An AI endpoint failure, with the status the server answered with (0 when it couldn't be reached). */
 export class AiRequestError extends Error {
@@ -105,3 +106,29 @@ export const generateProjectSummary = async (input: {
   }
   return { description: data.description, summary: data.summary };
 };
+
+/**
+ * Asks the server to write the moderation report for a project the signed-in student
+ * has just submitted or edited, so it's ready before an admin looks (issue #98).
+ * Fire-and-forget: the student never sees the report, and if this fails the Admin
+ * Queue has it written when an admin opens the project.
+ */
+export function queueModerationReport(projectId: string): void {
+  postToAi({ action: 'moderate', projectId }).catch((err) => {
+    console.warn('Moderation report not requested:', err?.message || err);
+  });
+}
+
+/**
+ * For admins: the moderation report for a project. The server reuses the saved one
+ * while the project hasn't changed, and writes a new one otherwise (or on `refresh`).
+ */
+export async function getModerationReport(
+  projectId: string,
+  refresh = false
+): Promise<{ report: ModerationReport; stale: boolean }> {
+  const data = await postToAi({ action: 'moderate', projectId, ...(refresh && { refresh: true }) });
+  const report = toModerationReport(data?.report);
+  if (!report) throw new AiRequestError('The moderation report came back incomplete. Try again.', 0);
+  return { report, stale: data?.stale === true };
+}
