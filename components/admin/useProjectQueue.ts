@@ -10,6 +10,7 @@ import {
 } from '../../services/firestoreService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../Toast';
+import { friendlyLoadError } from '../../services/dataErrors';
 
 // Moved out of AdminQueue.tsx unchanged; AdminQueue calls this hook so the state
 // lives as long as the admin page does (switching tabs keeps drafts and filters).
@@ -24,11 +25,34 @@ export function useProjectQueue() {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectCode, setRejectCode] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  // 'offline': Firestore answered from its (empty) cache because there's no
+  // connection, so an empty queue doesn't mean "all caught up".
+  const [queueStatus, setQueueStatus] = useState<'loading' | 'ready' | 'offline' | 'error'>('loading');
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const unsub = subscribeToPendingProjects(setPendingProjects);
+    setQueueStatus('loading');
+    setQueueError(null);
+    const unsub = subscribeToPendingProjects(
+      (projects, { fromCache }) => {
+        // The listener carries on and fills the queue in when the connection returns.
+        if (fromCache && projects.length === 0) {
+          setQueueStatus('offline');
+          return;
+        }
+        setPendingProjects(projects);
+        setQueueStatus('ready');
+      },
+      (err) => {
+        setQueueError(friendlyLoadError(err));
+        setQueueStatus('error');
+      }
+    );
     return () => unsub();
-  }, []);
+  }, [attempt]);
+
+  const retryQueue = () => setAttempt((n) => n + 1);
 
   const handleApprove = async (project: Project) => {
     setProcessing(project.id);
@@ -102,6 +126,9 @@ export function useProjectQueue() {
 
   return {
     pendingProjects,
+    queueStatus,
+    queueError,
+    retryQueue,
     processing,
     rejectId,
     setRejectId,
