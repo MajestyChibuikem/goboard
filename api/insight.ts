@@ -1,7 +1,7 @@
 import { generateStructuredJson, resolveAiProvider, AiNotConfiguredError } from './_lib/aiProvider.js';
 import { createRateLimiter } from './_lib/rateLimit.js';
 import { buildProjectSummaryPrompt, parseProjectSummaryResponse } from '../shared/projectSummary.js';
-import { buildGlancePrompt, parseGlanceResponse, GLANCE_SCHEMA, type ProjectGlance } from '../shared/projectGlance.js';
+import type { ProjectGlance } from '../shared/projectGlance.js';
 import {
   buildModerationChecks,
   buildModerationPrompt,
@@ -154,7 +154,7 @@ async function handleGlance(req: any, res: any, body: any) {
   }
 
   const { moderationContentHash } = await import('./_lib/moderation.js');
-  const { readSavedGlance, saveGlance } = await import('./_lib/projectGlance.js');
+  const { readSavedGlance, createGlance } = await import('./_lib/projectGlance.js');
   const db = getAdminDb();
 
   let project: Record<string, any>;
@@ -199,42 +199,8 @@ async function handleGlance(req: any, res: any, body: any) {
     return fallback(503, 'Project summaries are not set up on this deployment.');
   }
 
-  // The README says what the project does and how it's built. Never throws.
-  const { parseRepo } = await import('./_lib/commitDigest.js');
-  const repo = parseRepo(project.repoUrl);
-  let readme: string | null = null;
-  let repoDescription: string | null = null;
-  if (repo) {
-    const { fetchServerRepoContext } = await import('./_lib/githubServer.js');
-    const context = await fetchServerRepoContext(repo.owner, repo.repo);
-    readme = context.readme;
-    repoDescription = context.description;
-  }
-
   try {
-    const text = await generateStructuredJson({
-      prompt: buildGlancePrompt({
-        title: project.title,
-        description: project.description,
-        techStack: project.techStack,
-        category: project.category,
-        repoDescription,
-        readme,
-      }),
-      jsonSchema: GLANCE_SCHEMA,
-      maxOutputTokens: 1024,
-    });
-    const parsed = parseGlanceResponse(text);
-    if (!parsed) throw new Error('model returned an unusable payload');
-
-    const glance: ProjectGlance = {
-      ...parsed,
-      contentHash,
-      model: provider.model,
-      provider: provider.name,
-      generatedAt: new Date().toISOString(),
-    };
-    await saveGlance(db, projectId, glance);
+    const { glance } = await createGlance(db, projectId, project, provider);
     return res.status(200).json({ glance, cached: false });
   } catch (err) {
     console.error('[glance] AI call failed:', err);

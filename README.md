@@ -203,6 +203,11 @@ The emulator tests need **Java 21 or newer**. CI (`.github/workflows/ci.yml`) ru
   node --experimental-strip-types scripts/set-admin.ts --key=path/to/key.json <uid or email>
   ```
   Add `--list` to see current admins, or `--remove` to take admin away.
+- **"At a glance" for older projects:** summaries are written when a project is submitted or edited, or when someone signed in opens it. To fill in the rest, run with the same AI key as Vercel:
+  ```bash
+  GROQ_API_KEY=... node scripts/backfill-glance.ts --key=path/to/key.json --dry-run
+  ```
+  Then run again without `--dry-run`. Projects with an up-to-date summary are skipped, so it's safe to run again.
 - **Scheduled jobs** (GitHub Actions):
   - `commit-digest.yml`: posts the commit digest to Discord every two hours.
   - `usage-check.yml`: comments on issue #64 as the number of projects grows.
