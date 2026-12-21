@@ -473,7 +473,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <h1 className="text-3xl font-bold text-neutral-900 dark:text-white tracking-tight">{project.title}</h1>
           {/* Status badge */}
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border dark:bg-neutral-900 dark:border-neutral-700 ${STATUS_CONFIG[project.status].color}`}>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${STATUS_CONFIG[project.status].color}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${STATUS_CONFIG[project.status].dot}`} />
             {STATUS_CONFIG[project.status].label}
           </span>
@@ -751,7 +751,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     setEditedDescription(project.description);
                     setShowEditDescriptionModal(true);
                   }}
-                  className="text-[12px] font-semibold text-gouni-primary hover:text-gouni-primary/80 transition-colors cursor-pointer"
+                  className="text-[12px] font-semibold text-gouni-primary dark:text-blue-400 hover:text-gouni-primary/80 dark:hover:text-blue-300 transition-colors cursor-pointer"
                 >
                   Edit
                 </button>
@@ -902,7 +902,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             {user && user.uid === authorUid && (
               <Button
                 variant="outline"
-                className="w-full justify-center rounded-xl text-gouni-primary border-gouni-primary/30 hover:bg-blue-50 dark:hover:bg-neutral-800"
+                className="w-full justify-center rounded-xl text-gouni-primary dark:text-blue-300 border-gouni-primary/30 dark:border-blue-400/30 hover:bg-blue-50 dark:hover:bg-neutral-800"
                 onClick={() => {
                   setEditedDemoUrl(project.demoUrl || '');
                   setEditedRepoUrl(project.repoUrl || '');
@@ -961,7 +961,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         href={project.repoUrl || `https://github.com/${project.githubMeta.fullName}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[13px] font-semibold text-neutral-900 dark:text-white hover:text-gouni-primary truncate block"
+                        className="text-[13px] font-semibold text-neutral-900 dark:text-white hover:text-gouni-primary dark:hover:text-blue-300 truncate block"
                       >
                         {project.githubMeta.fullName}
                       </a>

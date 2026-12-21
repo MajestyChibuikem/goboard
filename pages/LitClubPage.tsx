@@ -217,7 +217,7 @@ const LitClubPage: React.FC = () => {
                 </div>
               )}
               <span className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold border-2 border-white dark:border-neutral-900 ${
-                idx === 0 ? 'bg-amber-400 text-amber-900' : idx === 1 ? 'bg-neutral-300 text-neutral-700' : 'bg-orange-300 text-orange-800'
+                idx === 0 ? 'bg-amber-400 text-amber-900' : idx === 1 ? 'bg-neutral-300 text-neutral-700' : 'bg-orange-300 text-orange-900'
               }`}>
                 {idx + 1}
               </span>

@@ -81,7 +81,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
   if (authLoading) {
     return (
       <div className="max-w-4xl mx-auto py-24 flex flex-col items-center justify-center gap-3">
-        <div className="w-8 h-8 border-3 border-gouni-primary border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-3 border-gouni-primary dark:border-blue-400 border-t-transparent dark:border-t-transparent rounded-full animate-spin" />
         <p className="text-sm text-neutral-500 font-medium">Loading profile...</p>
       </div>
     );
@@ -90,16 +90,16 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
   if (!user) {
     return (
       <div className="max-w-md mx-auto py-24 text-center space-y-4">
-        <div className="w-16 h-16 mx-auto rounded-2xl bg-neutral-100 flex items-center justify-center text-neutral-400">
+        <div className="w-16 h-16 mx-auto rounded-2xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-400">
           <GraduationCap className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-bold text-neutral-900">Sign in to view your profile</h2>
+        <h2 className="text-xl font-bold text-neutral-900 dark:text-white">Sign in to view your profile</h2>
         <p className="text-sm text-neutral-500">
           Sign in to track your submissions, manage your wallet, view your rank, and connect your GitHub profile.
         </p>
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-xl transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-xl transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Projects
@@ -111,7 +111,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ onBack, onProjectClick
   if (!profile) {
     return (
       <div className="max-w-4xl mx-auto py-24 flex flex-col items-center justify-center gap-3">
-        <div className="w-8 h-8 border-3 border-gouni-primary border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-3 border-gouni-primary dark:border-blue-400 border-t-transparent dark:border-t-transparent rounded-full animate-spin" />
         <p className="text-sm text-neutral-500 font-medium">Setting up your student profile...</p>
       </div>
     );

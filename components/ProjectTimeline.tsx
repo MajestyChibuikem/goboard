@@ -275,8 +275,8 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                 <span
                   className={`text-[10px] font-medium ${
                     isActive
-                      ? 'text-neutral-600 dark:text-neutral-300'
-                      : 'text-neutral-300 dark:text-neutral-600'
+                      ? 'text-neutral-800 dark:text-neutral-200'
+                      : 'text-neutral-500'
                   }`}
                 >
                   {STATUS_CONFIG[s].label}
@@ -307,7 +307,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
               <Layers className="w-3.5 h-3.5" />
               <span className="sm:hidden">All</span>
               <span className="hidden sm:inline">All Activity</span>
-              <span className="text-[10px] opacity-75">
+              <span className="text-[10px] tabular-nums">
                 ({combinedEntries.length})
               </span>
             </button>
@@ -326,7 +326,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
             >
               <Megaphone className="w-3.5 h-3.5 text-sky-500" />
               <span>Updates</span>
-              <span className="text-[10px] opacity-75">({updates.length})</span>
+              <span className="text-[10px] tabular-nums">({updates.length})</span>
             </button>
 
             {hasCommits && (
@@ -345,7 +345,7 @@ export const ProjectTimeline: React.FC<ProjectTimelineProps> = ({
                 <GitCommit className="w-3.5 h-3.5 text-violet-500" />
                 <span className="sm:hidden">Commits</span>
                 <span className="hidden sm:inline">Git Commits</span>
-                <span className="text-[10px] opacity-75">
+                <span className="text-[10px] tabular-nums">
                   ({gitCommits.length})
                 </span>
               </button>

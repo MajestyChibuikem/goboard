@@ -104,11 +104,11 @@ const ProjectPage: React.FC = () => {
   if (!project || !isAllowedToView) {
     return (
       <div className="max-w-[1440px] mx-auto text-center py-24">
-        <h2 className="text-xl font-semibold text-neutral-900 mb-2">Project not found</h2>
+        <h2 className="text-xl font-semibold text-neutral-900 dark:text-white mb-2">Project not found</h2>
         <p className="text-sm text-neutral-400 mb-6">This project may have been removed, is pending review, or doesn't exist.</p>
         <button
           onClick={handleBack}
-          className="text-sm font-medium text-gouni-primary hover:underline"
+          className="text-sm font-medium text-gouni-primary dark:text-blue-400 hover:underline"
         >
           Back to projects
         </button>

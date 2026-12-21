@@ -43,7 +43,7 @@ export function ProjectGlance({ projectId, status, signedIn }: { projectId: stri
           At a glance
         </h3>
         {stage && (
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border dark:bg-neutral-900 dark:border-neutral-700 ${stage.color}`}>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${stage.color}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${stage.dot}`} aria-hidden="true" />
             <span className="sr-only">Stage: </span>
             {stage.label}

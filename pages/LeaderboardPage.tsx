@@ -221,7 +221,7 @@ const LeaderboardPage: React.FC = () => {
 const PODIUM_STYLES = [
   'bg-amber-400 text-amber-900',
   'bg-neutral-300 text-neutral-700',
-  'bg-orange-300 text-orange-800',
+  'bg-orange-300 text-orange-900',
 ];
 
 const Row: React.FC<{ entry: LeaderboardEntry; position: number; score: number; isMe: boolean; isPioneer: boolean }> = ({

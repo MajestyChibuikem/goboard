@@ -66,7 +66,7 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   if (authLoading) {
     return (
       <div className="animate-fade-up text-center py-20 flex flex-col items-center justify-center gap-3">
-        <div className="w-8 h-8 border-3 border-gouni-primary border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-3 border-gouni-primary dark:border-blue-400 border-t-transparent dark:border-t-transparent rounded-full animate-spin" />
         <p className="text-sm text-neutral-500 font-medium">Verifying administrator access...</p>
       </div>
     );
@@ -75,8 +75,8 @@ export const AdminQueue: React.FC<AdminQueueProps> = ({
   if (!profile?.isAdmin) {
     return (
       <div className="animate-fade-up text-center py-20">
-        <Shield className="w-12 h-12 text-neutral-300 mx-auto mb-4" />
-        <h2 className="text-lg font-bold text-neutral-900 mb-1">
+        <Shield className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-4" />
+        <h2 className="text-lg font-bold text-neutral-900 dark:text-white mb-1">
           Admin Access Required
         </h2>
         <p className="text-[13px] text-neutral-400">

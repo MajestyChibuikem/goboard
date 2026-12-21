@@ -100,11 +100,11 @@ const WritingPage: React.FC = () => {
   if (!writing || !isAllowedToView) {
     return (
       <div className="text-center py-24">
-        <h2 className="text-xl font-semibold text-neutral-900 mb-2">Writing not found</h2>
+        <h2 className="text-xl font-semibold text-neutral-900 dark:text-white mb-2">Writing not found</h2>
         <p className="text-sm text-neutral-400 mb-6">This piece may have been removed, is pending review, or doesn't exist.</p>
         <button
           onClick={handleBack}
-          className="text-sm font-medium text-gouni-primary hover:underline"
+          className="text-sm font-medium text-gouni-primary dark:text-blue-400 hover:underline"
         >
           Back to Lit Club
         </button>

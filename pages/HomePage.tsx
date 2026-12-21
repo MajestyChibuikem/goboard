@@ -674,10 +674,10 @@ const HomePage: React.FC = () => {
           </div>
         ) : (
           <div className="text-center py-24">
-            <div className="w-16 h-16 mx-auto mb-4 bg-neutral-100 rounded-2xl flex items-center justify-center">
+            <div className="w-16 h-16 mx-auto mb-4 bg-neutral-100 dark:bg-neutral-800 rounded-2xl flex items-center justify-center">
               {showFavorites ? <Bookmark className="w-7 h-7 text-neutral-300" /> : <Tag className="w-7 h-7 text-neutral-300" />}
             </div>
-            <h3 className="text-lg font-semibold text-neutral-900 mb-1">
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-1">
               {showFavorites ? 'No favorites yet' : 'No projects found'}
             </h3>
             {levelScope === 'level' && myLevel && !showFavorites && (
@@ -762,7 +762,7 @@ const HomePage: React.FC = () => {
                       <span className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold border-2 border-white dark:border-neutral-900 ${
                         idx === 0 ? 'bg-emerald-500 text-white'
                         : idx === 1 ? 'bg-neutral-300 text-neutral-700'
-                        : idx === 2 ? 'bg-orange-300 text-orange-800'
+                        : idx === 2 ? 'bg-orange-300 text-orange-900'
                         : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
                       }`}>
                         {idx + 1}
@@ -921,7 +921,7 @@ const HomePage: React.FC = () => {
                         <span className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold border-2 border-white dark:border-neutral-900 ${
                           idx === 0 ? 'bg-emerald-500 text-white'
                           : idx === 1 ? 'bg-neutral-300 text-neutral-700'
-                          : idx === 2 ? 'bg-orange-300 text-orange-800'
+                          : idx === 2 ? 'bg-orange-300 text-orange-900'
                           : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
                         }`}>
                           {idx + 1}
