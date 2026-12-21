@@ -427,7 +427,7 @@ const PublicProfilePage: React.FC = () => {
                   {s.icon}
                   <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">{s.label}</span>
                 </div>
-                <div className="text-lg font-bold text-neutral-900 dark:text-white truncate">{s.value}</div>
+                <div className="text-lg font-bold leading-snug text-neutral-900 dark:text-white break-words">{s.value}</div>
               </div>
             ))}
           </div>
