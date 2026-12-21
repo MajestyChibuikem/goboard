@@ -32,6 +32,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { usePageTitle } from '../utils/usePageTitle';
 import { useEscapeKey } from '../utils/useEscapeKey';
+import { closeOnBackdrop } from '../utils/closeOnBackdrop';
 
 type SortOption = 'newest' | 'votes' | 'comments';
 
@@ -411,8 +412,8 @@ const LitClubPage: React.FC = () => {
 
       {/* Edit Notice Modal */}
       {showEditNoticeModal && profile?.isAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up">
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" {...closeOnBackdrop(() => setShowEditNoticeModal(false))}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-full max-w-sm animate-fade-up">
             <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-4">Edit Board Notice</h3>
             <textarea
               value={noticeEditText}

@@ -31,6 +31,7 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { uploadStudentIdCard, saveOnboardingDraftFields, claimHandle } from '../services/firestoreService';
 import { HandlePicker, HandleStatus } from '../components/HandlePicker';
 import { normalizeHandle, suggestHandle } from '../shared/handles';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { usePageTitle } from '../utils/usePageTitle';
 
 const WELCOME_DRAFT_KEY = 'goboard_welcome_draft';
@@ -90,6 +91,7 @@ export const WelcomePage: React.FC = () => {
   const handleIsMineAndLocked = !!profile?.handleLocked && normalizeHandle(handle) === profile?.handle;
   const [filteredDeptSuggestions, setFilteredDeptSuggestions] = useState<string[]>([]);
   const [showDeptDropdown, setShowDeptDropdown] = useState(false);
+  useEscapeKey(() => setShowDeptDropdown(false), showDeptDropdown);
 
   // Step 2: Interests
   const [selectedInterests, setSelectedInterests] = useState<string[]>(() => initialDraft?.selectedInterests || []);
@@ -504,6 +506,8 @@ export const WelcomePage: React.FC = () => {
                     onFocus={() => {
                       if (department.trim()) setShowDeptDropdown(true);
                     }}
+                    // Leaving the field closes the suggestions (a click on one still lands: see onMouseDown below).
+                    onBlur={() => setShowDeptDropdown(false)}
                     placeholder="e.g. Computer Science"
                     className="w-full px-4 py-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm focus:ring-2 focus:ring-gouni-primary/20 focus:border-gouni-primary outline-none transition text-neutral-900 dark:text-white placeholder:text-neutral-400"
                   />
@@ -514,6 +518,8 @@ export const WelcomePage: React.FC = () => {
                         <button
                           key={d}
                           type="button"
+                          // Keep focus in the field so its onBlur doesn't close the list before the click.
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => selectDepartmentSuggestion(d)}
                           className="w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 cursor-pointer"
                         >

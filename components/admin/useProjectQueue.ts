@@ -9,6 +9,7 @@ import {
   resetDatabase,
 } from '../../services/firestoreService';
 import { useAuth } from '../../contexts/AuthContext';
+import { useEscapeKey } from '../../utils/useEscapeKey';
 import { useToast } from '../Toast';
 import { friendlyLoadError } from '../../services/dataErrors';
 
@@ -25,6 +26,7 @@ export function useProjectQueue() {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectCode, setRejectCode] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  useEscapeKey(() => setShowResetConfirm(false), showResetConfirm);
   // 'offline': Firestore answered from its (empty) cache because there's no
   // connection, so an empty queue doesn't mean "all caught up".
   const [queueStatus, setQueueStatus] = useState<'loading' | 'ready' | 'offline' | 'error'>('loading');

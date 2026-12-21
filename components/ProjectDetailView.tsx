@@ -39,6 +39,7 @@ import { ProjectStargazersModal } from './ProjectStargazersModal';
 import { useResolvedUser } from '../contexts/UserCacheContext';
 import { STATUS_CONFIG, CONTRIBUTION_AREAS } from '../constants';
 import { useEscapeKey } from '../utils/useEscapeKey';
+import { closeOnBackdrop } from '../utils/closeOnBackdrop';
 
 interface ProjectDetailViewProps {
   project: Project;
@@ -1257,8 +1258,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && profile?.isAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" {...closeOnBackdrop(() => setShowDeleteModal(false))}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-full max-w-sm animate-fade-up">
             <h3 className="text-lg font-bold text-red-600 dark:text-red-400 mb-2">Delete Project?</h3>
             <p className="text-sm text-neutral-600 dark:text-neutral-300 mb-4">
               This will permanently delete the project and all associated votes, comments, and updates. This action cannot be undone.
@@ -1286,8 +1287,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
       {/* Suspend/Restore Confirmation Modal */}
       {showSuspendModal && profile?.isAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" {...closeOnBackdrop(() => setShowSuspendModal(false))}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-full max-w-sm animate-fade-up">
             {project.isSuspended ? (
               <>
                 <h3 className="text-lg font-bold text-green-600 dark:text-green-400 mb-2">Restore Project?</h3>
@@ -1353,8 +1354,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
       {/* Edit Description Modal */}
       {showEditDescriptionModal && user && user.uid === authorUid && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up max-h-[70vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" {...closeOnBackdrop(() => setShowEditDescriptionModal(false))}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-full max-w-sm animate-fade-up max-h-[70vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-4">Edit Project Description</h3>
             <textarea
               value={editedDescription}
@@ -1386,7 +1387,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
       {/* Edit Details Modal (URLs + Collaboration + Image) */}
       {showEditDetailsModal && user && user.uid === authorUid && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" {...closeOnBackdrop(() => setShowEditDetailsModal(false))}>
           <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-full max-w-md animate-fade-up max-h-[80vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-5">Edit Project Details</h3>
 

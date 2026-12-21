@@ -12,6 +12,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { useCampaignHub } from './campaignHub/useCampaignHub';
+import { closeOnBackdrop } from '../utils/closeOnBackdrop';
 import { QuestsTab } from './campaignHub/QuestsTab';
 import { TrackerTab } from './campaignHub/TrackerTab';
 import { UploadTab } from './campaignHub/UploadTab';
@@ -48,6 +49,7 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
   return (
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60"
+      {...closeOnBackdrop(onClose)}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
