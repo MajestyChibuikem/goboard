@@ -588,7 +588,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0 self-start sm:self-center">
               <button
                 type="button"
                 onClick={() => setShowContributeModal(true)}
