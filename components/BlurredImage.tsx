@@ -21,21 +21,20 @@ export const BlurredImage: React.FC<BlurredImageProps> = ({
   decoding = 'async',
   ...props
 }) => {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  // Which src has loaded (or failed), rather than a true/false that has to be reset
+  // when src changes. A reset effect running after the "already cached" check used to
+  // undo it on first render, so a cached image stayed invisible (blank cards on phones).
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const isLoaded = !!src && loadedSrc === src;
+  const hasError = !!src && failedSrc === src;
   const imgRef = useRef<HTMLImageElement>(null);
 
-  // If already cached in browser, immediately mark as loaded without flicker
+  // An image already in the browser's cache can finish before onLoad is attached, so
+  // the event never comes: check for that once the element exists.
   useEffect(() => {
-    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
-      setIsLoaded(true);
-    }
-  }, [src]);
-
-  // Reset status when src changes
-  useEffect(() => {
-    setIsLoaded(false);
-    setHasError(false);
+    const img = imgRef.current;
+    if (src && img && img.complete && img.naturalWidth > 0) setLoadedSrc(src);
   }, [src]);
 
   const showFallback = hasError || !src;
@@ -58,8 +57,8 @@ export const BlurredImage: React.FC<BlurredImageProps> = ({
           alt={alt}
           loading={loading}
           decoding={decoding}
-          onLoad={() => setIsLoaded(true)}
-          onError={() => setHasError(true)}
+          onLoad={() => setLoadedSrc(src || null)}
+          onError={() => setFailedSrc(src || null)}
           // Opacity and transform only: an animated blur filter repaints the whole
           // image every frame, which stuttered while scrolling (worst in Safari)
           className={`w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out ${
