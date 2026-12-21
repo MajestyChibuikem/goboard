@@ -409,7 +409,7 @@ const App: React.FC = () => {
       <OfflineBanner />
 
       {/* ── Navbar ── */}
-      <header className="sticky top-0 z-40 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200/60 dark:border-neutral-800/80">
+      <header className="sticky top-0 z-40 bg-white dark:bg-neutral-950 border-b border-neutral-200/60 dark:border-neutral-800/80">
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between">
 
           <div className="flex items-center gap-4 xl:gap-8 min-w-0 flex-1">
