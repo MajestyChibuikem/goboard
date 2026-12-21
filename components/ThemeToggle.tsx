@@ -49,7 +49,8 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', varian
 
   if (variant === 'segmented') {
     return (
-      <div className={`flex items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 ${className}`}>
+      // Three buttons that share the width they're given, so they fit a narrow menu.
+      <div className={`flex w-full items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 ${className}`}>
         {themes.map((item) => {
           const isActive = theme === item.id;
           return (
@@ -57,15 +58,16 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', varian
               key={item.id}
               type="button"
               onClick={() => setTheme(item.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+              aria-pressed={isActive}
+              className={`flex flex-auto min-w-0 items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
                 isActive
                   ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs font-semibold'
                   : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
               }`}
               title={`${item.label} (${item.desc})`}
             >
-              {item.icon}
-              <span>{item.label}</span>
+              <span className="shrink-0">{item.icon}</span>
+              <span className="truncate">{item.label}</span>
             </button>
           );
         })}
