@@ -55,10 +55,10 @@ export function ProjectsChapter() {
 
       <div id="projects-gemini" className="space-y-2 pt-2">
         <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-          AI Project Insight &amp; Drafts
+          AI on Project Pages &amp; Drafts
         </h3>
         <p>
-          Every project detail page includes an on-demand <strong>AI Project Insight</strong> (<code className="font-mono">/api/insight</code>). Clicking <strong>Generate</strong> analyzes the project&rsquo;s title, description, category, and tech stack to return three structured sections. An insight is written once per project and saved, so it costs a model call only the first time (or after the project&rsquo;s title, description or tech stack changes); after that the saved copy shows as soon as anyone, signed in or not, opens the project. If the project has changed since, the saved copy is marked as written for an earlier version, with a <strong>Refresh</strong> button. Writing a new one needs a signed-in account and is rate-limited. The submission form also has <strong>Draft with AI</strong>: click it and the server reads your linked repo&rsquo;s README and proposes a description and a longer summary. Both are yours to edit before you submit, the summary is optional, and nothing is drafted until you ask. AI calls run on Groq; Gemini is used only when the deployment sets <code className="font-mono">AI_PROVIDER=gemini</code>.
+          When you submit or edit a project, GoBoard&rsquo;s AI reads its description and README and writes two things. Everyone sees <strong>At a glance</strong> on the project page: a neutral summary of what the project is, how it&rsquo;s built and what it does, next to its stage. It describes and never judges. Only you and GoBoard admins see <strong>Feedback on your project</strong>: what already works, up to three improvements and one next step. Both are saved and rewritten only when you edit the project. The submission form also has <strong>Draft with AI</strong>: click it and the server reads your linked repo&rsquo;s README and proposes a description and a longer summary. Both are yours to edit before you submit, the summary is optional, and nothing is drafted until you ask. AI calls run on Groq; Gemini is used only when the deployment sets <code className="font-mono">AI_PROVIDER=gemini</code>.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200/80 dark:border-neutral-800">
@@ -75,7 +75,7 @@ export function ProjectsChapter() {
           </div>
         </div>
         <Callout type="note" title="Advisory Feedback, Not a Grade">
-          AI insights and drafts are advisory feedback to help you improve your project presentation and roadmap. They do not affect your XP, rank, or lecturer grading.
+          AI summaries, feedback and drafts are there to help you present and improve your project. They do not affect your XP, rank, or lecturer grading.
         </Callout>
       </div>
     </>

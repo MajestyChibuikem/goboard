@@ -78,7 +78,7 @@ export const DOC_SECTIONS: DocSection[] = [
     subHeadings: [
       { id: 'projects-walkthrough', label: 'Submission Walkthrough' },
       { id: 'projects-rejection', label: 'What Gets Rejected' },
-      { id: 'projects-gemini', label: 'AI Insight & Drafts' },
+      { id: 'projects-gemini', label: 'AI on Project Pages & Drafts' },
     ],
   },
   {

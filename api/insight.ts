@@ -1,8 +1,7 @@
 import { generateStructuredJson, resolveAiProvider, AiNotConfiguredError } from './_lib/aiProvider.js';
 import { createRateLimiter } from './_lib/rateLimit.js';
-import { insightContentHash, readSavedInsight, saveInsight, type SavedInsight } from './_lib/insightCache.js';
 import { buildProjectSummaryPrompt, parseProjectSummaryResponse } from '../shared/projectSummary.js';
-import { buildProjectInsightPrompt, parseInsightResponse, INSIGHT_SCHEMA } from '../shared/projectInsight.js';
+import { buildGlancePrompt, parseGlanceResponse, GLANCE_SCHEMA, type ProjectGlance } from '../shared/projectGlance.js';
 import {
   buildModerationChecks,
   buildModerationPrompt,
@@ -14,13 +13,13 @@ import {
 } from '../shared/moderationReport.js';
 import { buildFeedbackPrompt, parseFeedbackResponse, FEEDBACK_SCHEMA, type StudentFeedback } from '../shared/studentFeedback.js';
 
-// Both actions here call a paid model, so each signed-in user gets a fixed number
-// of model calls an hour. A saved insight is returned before the limiter is
-// consulted, so reading a cached insight never costs one of those calls.
+// Every action here calls a paid model, so each signed-in user gets a fixed number
+// of model calls an hour. Saved results are returned before a limiter is
+// consulted, so reading one never costs one of those calls.
 // (Per-instance best-effort — see api/_lib/rateLimit.ts.)
 const MODEL_CALLS_PER_HOUR = 30;
 const describeLimiter = createRateLimiter(MODEL_CALLS_PER_HOUR, 60 * 60 * 1000);
-const insightLimiter = createRateLimiter(MODEL_CALLS_PER_HOUR, 60 * 60 * 1000);
+const glanceLimiter = createRateLimiter(MODEL_CALLS_PER_HOUR, 60 * 60 * 1000);
 // Moderation reports: a student triggers one per submission or edit, an admin may re-run.
 const moderationLimiter = createRateLimiter(20, 60 * 60 * 1000);
 // Student feedback: written at submission and after edits, so the same budget.
@@ -124,126 +123,122 @@ async function handleDescribe(req: any, res: any, body: any) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// "Generate" on a project page: { projectId }, or { projectId, peek: true } to
-// only read the saved insight when the page opens.
+// "At a glance" on a project page (issue #98, part 3): { action: 'glance', projectId }
 //
-// The client sends only the id. The project is read here, so the prompt can't be
-// steered by request text, and the insight is written once per version of the
-// project and saved: the model is called again only when the project's content
-// changes. A saved insight is public — like the project — so signed-out visitors
-// get it too, without a model call.
+// A neutral summary of what the project is and how it's built, written once per
+// version of the project and saved. It's written when the student submits or edits,
+// and otherwise the first time a signed-in visitor opens the page. Signed-out
+// visitors get the saved one, or nothing, and never cause a model call.
+//
+// Public projects' summaries are public. Before approval (or while suspended) only
+// the author and admins get it, and for anyone else the project "doesn't exist".
 // ─────────────────────────────────────────────────────────────
-async function handleInsight(req: any, res: any, body: any) {
+async function handleGlance(req: any, res: any, body: any) {
   const projectId = typeof body?.projectId === 'string' ? body.projectId.trim() : '';
   if (!PROJECT_ID_RE.test(projectId)) {
     return res.status(400).json({ error: 'projectId is required.' });
   }
 
-  const { verifyAuth, hasServiceAccountCredentials, getAdminDb } = await import('./_lib/admin.js');
+  const { verifyAuth, hasServiceAccountCredentials, getAdminDb, isAdminCaller } = await import('./_lib/admin.js');
   if (!hasServiceAccountCredentials()) {
-    console.error('[insight] Firebase Admin credentials are not configured.');
-    return res.status(503).json({ error: 'AI insights are temporarily unavailable.' });
+    console.error('[glance] Firebase Admin credentials are not configured.');
+    return res.status(503).json({ error: 'Project summaries are temporarily unavailable.' });
   }
 
-  let project: Record<string, any>;
-  let saved: SavedInsight | null;
+  // Signing in is optional here: it only decides whether a missing summary gets written.
+  let token: Awaited<ReturnType<typeof verifyAuth>> | null = null;
   try {
-    const db = getAdminDb();
-    // The two reads don't depend on each other: the insight is keyed by the project id.
-    const [projectSnap, savedInsight] = await Promise.all([
+    token = await verifyAuth(req);
+  } catch {
+    token = null;
+  }
+
+  const { moderationContentHash } = await import('./_lib/moderation.js');
+  const { readSavedGlance, saveGlance } = await import('./_lib/projectGlance.js');
+  const db = getAdminDb();
+
+  let project: Record<string, any>;
+  let saved: ProjectGlance | null;
+  try {
+    const [snap, savedGlance] = await Promise.all([
       db.collection('projects').doc(projectId).get(),
-      readSavedInsight(db, projectId),
+      readSavedGlance(db, projectId),
     ]);
-    project = (projectSnap.exists ? projectSnap.data() : null) || ({} as Record<string, any>);
-    saved = savedInsight;
-    if (!projectSnap.exists || project.approvalStatus !== 'approved' || project.isSuspended === true) {
-      // Same answer for missing, unapproved and suspended projects.
+    project = (snap.exists ? snap.data() : null) || {};
+    saved = savedGlance;
+    const isPublic = project.approvalStatus === 'approved' && project.isSuspended !== true;
+    const isAuthor = !!token && project.authorUid === token.uid;
+    // Same answer for a missing project and one the caller can't see yet.
+    if (!snap.exists || (!isPublic && !isAuthor && !(token && (await isAdminCaller(token, db))))) {
       return res.status(404).json({ error: 'Project not found.' });
     }
   } catch (err) {
-    console.error('[insight] could not read the project:', err);
-    return res.status(503).json({ error: 'AI insights are temporarily unavailable.' });
+    console.error('[glance] could not read the project:', err);
+    return res.status(503).json({ error: 'Project summaries are temporarily unavailable.' });
   }
 
-  const contentHash = insightContentHash(project);
-  const savedResponse = (stale: boolean) => ({
-    review: saved!.review,
-    impact: saved!.impact,
-    suggestion: saved!.suggestion,
-    model: saved!.model,
-    generatedAt: saved!.generatedAt,
-    ...(stale && { stale: true }),
-  });
-
-  const current = !!saved && saved.contentHash === contentHash;
-
-  // { peek: true } is what a project page sends when it opens: the saved insight if
-  // there is one (marked stale if the project changed since), and never a model call,
-  // so opening a page can't spend anyone's hourly allowance.
-  if (body?.peek === true) {
-    if (!saved) return res.status(200).json({ saved: false });
-    return res.status(200).json(current ? { ...savedResponse(false), cached: true } : savedResponse(true));
+  const contentHash = moderationContentHash(project);
+  if (saved && saved.contentHash === contentHash) {
+    return res.status(200).json({ glance: saved, cached: true });
   }
 
-  if (current) {
-    return res.status(200).json({ ...savedResponse(false), cached: true });
-  }
+  // Out of date or missing from here on. An older summary is better than none
+  // whenever a new one can't be written.
+  const fallback = (status: number, error: string) =>
+    saved ? res.status(200).json({ glance: saved, stale: true }) : res.status(status).json({ error });
 
-  // Cache miss from here on. Writing a new insight costs a model call, so that
-  // needs a signed-in user; a signed-out visitor can still be shown an older one.
-  let uid: string | null = null;
-  try {
-    uid = (await verifyAuth(req)).uid;
-  } catch {
-    uid = null;
+  if (!token) {
+    // Not an error for the page: there's just nothing to show yet.
+    return res.status(200).json(saved ? { glance: saved, stale: true } : { glance: null });
   }
-  if (!uid) {
-    if (saved) return res.status(200).json(savedResponse(true));
-    return res.status(401).json({ error: 'Sign in to generate an AI insight.' });
+  if (!glanceLimiter.check(token.uid)) {
+    return fallback(429, 'Too many AI requests this hour. Please try again later.');
   }
-
-  if (!insightLimiter.check(uid)) {
-    if (saved) return res.status(200).json(savedResponse(true));
-    return res.status(429).json({ error: 'Too many AI requests this hour. Please try again later.' });
-  }
-
   const provider = resolveAiProvider();
   if (!provider) {
-    if (saved) return res.status(200).json(savedResponse(true));
-    return res.status(503).json({ error: 'AI insights are not configured on this deployment.' });
+    return fallback(503, 'Project summaries are not set up on this deployment.');
   }
 
-  const prompt = buildProjectInsightPrompt({
-    title: project.title,
-    description: project.description,
-    techStack: project.techStack,
-    category: project.category,
-  });
+  // The README says what the project does and how it's built. Never throws.
+  const { parseRepo } = await import('./_lib/commitDigest.js');
+  const repo = parseRepo(project.repoUrl);
+  let readme: string | null = null;
+  let repoDescription: string | null = null;
+  if (repo) {
+    const { fetchServerRepoContext } = await import('./_lib/githubServer.js');
+    const context = await fetchServerRepoContext(repo.owner, repo.repo);
+    readme = context.readme;
+    repoDescription = context.description;
+  }
 
   try {
     const text = await generateStructuredJson({
-      prompt,
-      jsonSchema: INSIGHT_SCHEMA,
+      prompt: buildGlancePrompt({
+        title: project.title,
+        description: project.description,
+        techStack: project.techStack,
+        category: project.category,
+        repoDescription,
+        readme,
+      }),
+      jsonSchema: GLANCE_SCHEMA,
       maxOutputTokens: 1024,
     });
-    const insight = parseInsightResponse(text);
-    if (!insight) throw new Error('model returned an unusable payload');
+    const parsed = parseGlanceResponse(text);
+    if (!parsed) throw new Error('model returned an unusable payload');
 
-    const generatedAt = new Date().toISOString();
-    await saveInsight(getAdminDb(), projectId, {
-      ...insight,
+    const glance: ProjectGlance = {
+      ...parsed,
+      contentHash,
       model: provider.model,
       provider: provider.name,
-      contentHash,
-      generatedAt,
-    });
-    return res.status(200).json({ ...insight, model: provider.model, generatedAt, cached: false });
+      generatedAt: new Date().toISOString(),
+    };
+    await saveGlance(db, projectId, glance);
+    return res.status(200).json({ glance, cached: false });
   } catch (err) {
-    // Never retried on another provider. A previously saved insight (for an
-    // earlier version of the project) is better than nothing.
-    console.error('[insight] AI call failed:', err);
-    if (saved) return res.status(200).json(savedResponse(true));
-    return res.status(503).json({ error: TRY_AGAIN_LATER });
+    console.error('[glance] AI call failed:', err);
+    return fallback(503, TRY_AGAIN_LATER);
   }
 }
 
@@ -488,5 +483,8 @@ export default async function handler(req: any, res: any) {
   if (body?.action === 'feedback') {
     return handleFeedback(req, res, body);
   }
-  return handleInsight(req, res, body);
+  if (body?.action === 'glance') {
+    return handleGlance(req, res, body);
+  }
+  return res.status(400).json({ error: 'Unknown action.' });
 }
