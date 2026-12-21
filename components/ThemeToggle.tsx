@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { m as motion, AnimatePresence } from 'framer-motion';
 import { Sun, Moon, Laptop, Check } from 'lucide-react';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { useTheme, Theme } from '../contexts/ThemeContext';
 
 interface ThemeToggleProps {
@@ -11,6 +12,7 @@ interface ThemeToggleProps {
 export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', variant = 'button' }) => {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  useEscapeKey(() => setIsOpen(false), isOpen);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click

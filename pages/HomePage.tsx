@@ -47,6 +47,7 @@ import { LIT_CLUB_LIVE } from '../shared/featureFlags';
 import { usePageTitle } from '../utils/usePageTitle';
 import { isFreshPageLoad } from '../utils/inAppNavigation';
 import { useEscapeKey } from '../utils/useEscapeKey';
+import { closeOnBackdrop } from '../utils/closeOnBackdrop';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   [Category.WEB]: <Layers className="w-4 h-4" />,
@@ -155,6 +156,7 @@ const HomePage: React.FC = () => {
   const openProfile = (uid: string) => navigate(`/u/${uid}`);
   const navigationType = useNavigationType();
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  useEscapeKey(() => setIsCategoryDropdownOpen(false), isCategoryDropdownOpen);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
 
   // Close category dropdown on outside click
@@ -981,8 +983,8 @@ const HomePage: React.FC = () => {
 
       {/* Edit Board Notice Modal */}
       {showEditNoticeModal && profile?.isAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-96 animate-fade-up text-neutral-900 dark:text-neutral-100">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" {...closeOnBackdrop(() => setShowEditNoticeModal(false))}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-float p-6 w-full max-w-sm animate-fade-up text-neutral-900 dark:text-neutral-100">
             <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-4">Edit Board Notice</h3>
             <textarea
               value={noticeEditText}
