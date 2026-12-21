@@ -84,13 +84,20 @@ const LandingPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // A section fades in as soon as its top comes on screen. It used to wait until 12%
+    // of it showed, which left a tall empty band at the bottom of the screen while
+    // scrolling. Sections already above the screen (a fast scroll, or coming back to
+    // the page mid-way) are shown straight away, so scrolling up never meets a gap.
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) entry.target.classList.add('landed');
+          if (entry.isIntersecting || entry.boundingClientRect.bottom < 0) {
+            entry.target.classList.add('landed');
+            observer.unobserve(entry.target);
+          }
         });
       },
-      { threshold: 0.12 }
+      { threshold: 0, rootMargin: '0px 0px -8% 0px' }
     );
     sectionsRef.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
