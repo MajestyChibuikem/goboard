@@ -99,7 +99,7 @@ export const XpLeaderboardList: React.FC<{
                     : idx === 1
                     ? 'bg-neutral-300 text-neutral-700'
                     : idx === 2
-                    ? 'bg-orange-300 text-orange-800'
+                    ? 'bg-orange-300 text-orange-900'
                     : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
                 }`}
               >

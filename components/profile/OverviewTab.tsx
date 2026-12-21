@@ -58,7 +58,7 @@ export function OverviewTab({ view, projects, gh, profile, onProjectClick }: {
             <span className="font-bold text-neutral-900 dark:text-neutral-100">{profile.xp}</span> / {currentTier.max + 1} XP
           </span>
         ) : (
-          <span className="text-xs font-bold text-gouni-primary">MAX RANK</span>
+          <span className="text-xs font-bold text-gouni-primary dark:text-blue-400">MAX RANK</span>
         )}
       </div>
 

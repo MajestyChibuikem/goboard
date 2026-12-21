@@ -838,7 +838,7 @@ export const WelcomePage: React.FC = () => {
                       />
                       {uploadingId ? (
                         <div className="flex flex-col items-center gap-2">
-                          <Loader2 className="w-6 h-6 animate-spin text-gouni-primary" />
+                          <Loader2 className="w-6 h-6 animate-spin text-gouni-primary dark:text-blue-400" />
                           <span className="text-xs text-neutral-500">Uploading ID...</span>
                         </div>
                       ) : idPreview ? (

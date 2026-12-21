@@ -105,7 +105,7 @@ export function ProjectsTab({
                 <div className="flex-grow min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <h3
-                      className="text-[15px] font-semibold text-neutral-900 dark:text-white truncate cursor-pointer hover:text-gouni-primary transition-colors"
+                      className="text-[15px] font-semibold text-neutral-900 dark:text-white truncate cursor-pointer hover:text-gouni-primary dark:hover:text-blue-300 transition-colors"
                       onClick={() => onProjectClick(project)}
                     >
                       {project.title}

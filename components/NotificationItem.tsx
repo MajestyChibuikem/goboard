@@ -14,36 +14,36 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
   const getTypeIcon = (type: Notification['type']) => {
     switch (type) {
       case 'approval':
-        return <Check className="w-4 h-4 text-emerald-600" />;
+        return <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'rejection':
       case 'id_rejected':
-        return <X className="w-4 h-4 text-red-600" />;
+        return <X className="w-4 h-4 text-red-600 dark:text-red-400" />;
       case 'comment':
-        return <MessageCircle className="w-4 h-4 text-blue-600" />;
+        return <MessageCircle className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       case 'reply':
-        return <ArrowDownRight className="w-4 h-4 text-purple-600" />;
+        return <ArrowDownRight className="w-4 h-4 text-purple-600 dark:text-purple-400" />;
       case 'mention':
-        return <AtSign className="w-4 h-4 text-orange-600" />;
+        return <AtSign className="w-4 h-4 text-orange-600 dark:text-orange-400" />;
       case 'paper_approved':
         return <Trophy className="w-4 h-4 text-amber-500" />;
       case 'paper_closed':
         return <Info className="w-4 h-4 text-neutral-500" />;
       case 'id_verified':
-        return <ShieldCheck className="w-4 h-4 text-emerald-600" />;
+        return <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'payday_paid':
-        return <Coins className="w-4 h-4 text-amber-600" />;
+        return <Coins className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case 'pull_request':
-        return <GitPullRequest className="w-4 h-4 text-emerald-600" />;
+        return <GitPullRequest className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'collab_request':
-        return <Handshake className="w-4 h-4 text-blue-600" />;
+        return <Handshake className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       case 'project_update':
-        return <Bookmark className="w-4 h-4 text-blue-600" />;
+        return <Bookmark className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       case 'project_status':
-        return <Flag className="w-4 h-4 text-emerald-600" />;
+        return <Flag className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'commit_digest':
-        return <GitCommit className="w-4 h-4 text-violet-600" />;
+        return <GitCommit className="w-4 h-4 text-violet-600 dark:text-violet-400" />;
       default:
-        return <MessageCircle className="w-4 h-4 text-neutral-600" />;
+        return <MessageCircle className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />;
     }
   };
 
