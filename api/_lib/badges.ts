@@ -26,13 +26,14 @@ export async function syncBadges(db: any, uid: string): Promise<BadgeId[]> {
   const existing: AwardedBadge[] = Array.isArray(user.badges) ? user.badges : [];
   const has = (id: BadgeId) => existing.some((b) => b.id === id);
 
-  const [ownProjects, contributed, campaignAsAuthor, campaignAsPartner] = await Promise.all([
+  const [ownProjects, contributed, campaignAsAuthor, campaignAsPartner, campaignAsMember] = await Promise.all([
     db.collection('projects').where('authorUid', '==', uid).where('approvalStatus', '==', 'approved').select('status', 'isSuspended').get(),
     has('contributor')
       ? Promise.resolve(null)
       : db.collection('projects').where('contributorUids', 'array-contains', uid).select('authorUid', 'approvalStatus', 'isSuspended').get(),
     db.collection('campaignSubmissions').where('authorUid', '==', uid).select('status').get(),
     db.collection('campaignSubmissions').where('partnerUid', '==', uid).select('status').get(),
+    db.collection('campaignSubmissions').where('memberUids', 'array-contains', uid).select('status').get(),
   ]);
 
   const approved = ownProjects.docs.map((d: any) => d.data()).filter((p: any) => p.isSuspended !== true);
@@ -65,7 +66,7 @@ export async function syncBadges(db: any, uid: string): Promise<BadgeId[]> {
       streakDays: Number(user.streakDays) || 0,
       completedQuests: Array.isArray(user.completedQuests) ? user.completedQuests : [],
       allQuestIds: ACTIVE_QUESTS.map((q) => q.id),
-      campaignStatuses: [...campaignAsAuthor.docs, ...campaignAsPartner.docs].map((d: any) => d.data()?.status),
+      campaignStatuses: [...campaignAsAuthor.docs, ...campaignAsPartner.docs, ...campaignAsMember.docs].map((d: any) => d.data()?.status),
       verificationStatus: user.verificationStatus,
       isLevelPioneer,
     })

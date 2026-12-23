@@ -292,21 +292,23 @@ GoBoard automatically indexes recent git commits from your connected public repo
 
 Campaigns are time-boxed campus challenges focusing student engineering and UI/UX talent on real university needs.
 
-### Season 01: GoUni Prayer Book Redesign Campaign
-- **Unlocks at**: 100 XP (Rising Dev rank).
-- **Target App**: The official Godfrey Okoye University Prayer Book mobile application.
-- **Team Formats**: Solo Designer or Duo Team (pairing with 1 student via GitHub handle or display name).
-- **Submission Requirements**:
-  1. Public GitHub repository.
-  2. Root `README.md` with a written UX pitch of at least 80 words.
-  3. Public Figma prototype link or accessible Google Drive link.
-  4. All screenshots/assets stay on GitHub/Figma/Drive to maintain platform speed.
-- **Judging Rubric (100 Points Total)**:
-  - UX Problem Solving & Navigation: 35 points
-  - Visual Craft, Typography & Accessibility: 25 points
-  - Figma Prototype & README Pitch Clarity: 20 points
-  - Verified Student Community Votes: 20 points
-- **Reward**: +50 XP on approval, winner badges, and cash bounties on Payday.
+Each campaign has its own brief, rubric, dates and entry rules. The live campaign and its exact rules are in `/api/docs`.
+
+### Season 01: GoUni Prayer Book Redesign
+Not open yet. Teams improve the existing GoUni Prayer Book web app and finish with a working web app.
+
+### What a Campaign Can Ask For
+- **XP**: Usually 100. In a team, everyone needs it.
+- **Entry type**: Solo, solo or duo, or teams of 2 to 5. Teams need at least one designer and one front-end developer, are entered by one person using teammates' GoBoard handles, and a student can only be on one team per campaign.
+- **GitHub repository**: Public, with a `README.md` of a minimum length (usually 80 words). Campaigns that improve an existing app accept forks.
+- **Design link**: Figma or Google Drive.
+- **Working app**: An https link.
+- **Changes**: Some campaigns judge a limited number. One change is one user problem solved, in one pull request in the entry's own repository.
+
+### Judging
+Every campaign shows its rubric and points before students enter. Student votes can be one part; nobody can vote for an entry they are on.
+
+- **Reward**: +50 XP for everyone on the entry when it is approved, plus the campaign's own rewards.
 
 ---
 

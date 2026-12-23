@@ -82,13 +82,13 @@ The server reads the student's repo through the GitHub API, checks it, and award
 
 ### Campaigns
 Time-boxed campus challenges, such as **The GoUni Prayer Book Redesign**:
-- solo or duo entries
-- a GitHub pitch repo plus a Figma or Google Drive link
+- solo, duo or team entries (teams need a designer and a front-end developer)
+- a GitHub repo and a design link, plus the working app and a limited list of changes when the campaign asks for them
 - admin review
 - community voting, where students can't vote for their own entry
 - a judging rubric
 
-Campaigns unlock at 100 XP.
+Admins create campaigns in the app, starting from a preset: **Redesign an existing app**, **Design only** or **Build from scratch**. Campaigns usually unlock at 100 XP.
 
 ### Admins
 - The admin page has a tab for each review queue: projects, campaign entries, exam papers, ID verification, Payday payouts and (when Lit Club is on) writing.
@@ -129,7 +129,7 @@ A few design choices worth knowing before changing things:
 
 ## Fair play and security
 
-- **One vote per student per project.** Authors and duo partners can't vote on their own work.
+- **One vote per student per project.** Authors and their teammates can't vote on their own work.
 - **New accounts don't count straight away.** Accounts under 7 days old can't give XP to others through votes or comments, which stops throwaway-account farming.
 - **XP has limits:** 200 XP a day from non-approval actions, and 25 a day from commenting.
 - **Admin rights come from a Firebase custom claim** (`admin: true`), which the server and the security rules both check.

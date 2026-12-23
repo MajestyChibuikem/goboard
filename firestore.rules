@@ -192,7 +192,12 @@ rules_version = '2';
 //   - authorUid: string (immutable creator UID)
 //   - displayName: string
 //   - authorPhotoURL: string or null (optional)
-//   - teamSize: string ('solo' | 'duo')
+//   - teamSize: string ('solo' | 'duo' | 'team')
+//   - memberUids: list of UIDs, the author included (team entries only)
+//   - memberRoles: map of UID to 'designer' | 'frontend' | 'other' (team entries only)
+//   - memberNames: map of UID to the name shown, e.g. '@chidi_ux' (team entries only)
+//   - appUrl: string (optional, when the campaign asks for the working app)
+//   - changeUrls: list of pull request links (optional, when the campaign limits changes)
 //   - partnerUsername: string or null (optional)
 //   - partnerUid: string or null (optional)
 //   - repoUrl: string
@@ -592,7 +597,15 @@ service cloud.firestore {
         d.rubric is list && d.rubric.size() <= 12 &&
         d.rewards is list && d.rewards.size() <= 10 &&
         d.minXp is number && d.minXp >= 0 &&
-        d.teamMode in ['solo', 'solo_or_duo'] &&
+        d.teamMode in ['solo', 'solo_or_duo', 'team'] &&
+        (
+          d.teamMode != 'team' ||
+          (d.minTeamSize is int && d.maxTeamSize is int &&
+           d.minTeamSize >= 2 && d.minTeamSize <= d.maxTeamSize && d.maxTeamSize <= 5)
+        ) &&
+        d.get('maxChanges', 0) is int && d.get('maxChanges', 0) >= 0 && d.get('maxChanges', 0) <= 30 &&
+        d.get('needsAppUrl', false) is bool &&
+        d.get('allowForks', false) is bool &&
         d.linkLabel is string && d.linkLabel.size() <= 80 &&
         d.minReadmeWords is number && d.minReadmeWords >= 0 &&
         (
@@ -607,6 +620,43 @@ service cloud.firestore {
         );
     }
 
+    // The kind of entry a campaign takes. Only team entries may list members: everyone
+    // listed earns XP on approval, so a solo entry can't slip names in.
+    function validEntryTeam(c, d) {
+      return c.teamMode == 'team'
+        ? (
+            d.teamSize == 'team' &&
+            d.memberUids is list &&
+            d.memberUids.size() >= c.minTeamSize && d.memberUids.size() <= c.maxTeamSize &&
+            d.memberUids.toSet().size() == d.memberUids.size() &&
+            d.authorUid in d.memberUids &&
+            d.memberRoles is map &&
+            d.memberRoles.keys().toSet() == d.memberUids.toSet() &&
+            d.memberRoles.values().hasOnly(['designer', 'frontend', 'other']) &&
+            d.memberRoles.values().hasAll(['designer', 'frontend']) &&
+            d.memberNames is map &&
+            d.memberNames.keys().toSet() == d.memberUids.toSet()
+          )
+        : (
+            !('memberUids' in d) &&
+            (
+              (d.teamSize == 'solo' && d.get('partnerUid', null) == null) ||
+              (d.teamSize == 'duo' && c.teamMode == 'solo_or_duo')
+            )
+          );
+    }
+
+    // The extra links a campaign can ask for.
+    function validEntryLinks(c, d) {
+      return (
+          c.get('needsAppUrl', false) != true ||
+          (d.get('appUrl', '') is string && d.get('appUrl', '').matches('https://.+') && d.appUrl.size() <= 500)
+        ) && (
+          c.get('maxChanges', 0) == 0 ||
+          (d.get('changeUrls', null) is list && d.changeUrls.size() >= 1 && d.changeUrls.size() <= c.maxChanges)
+        );
+    }
+
     match /campaigns/{campaignId} {
       allow read: if resource.data.status in ['open', 'judging', 'closed'] || isAdmin();
       allow create, update: if isAdmin() && validCampaign(request.resource.data);
@@ -618,7 +668,8 @@ service cloud.firestore {
       allow read: if resource.data.status in ['approved', 'winner'] || (
         isSignedIn() && (
           resource.data.authorUid == request.auth.uid ||
-          isAdmin()
+          isAdmin() ||
+          request.auth.uid in resource.data.memberUids
         )
       );
 
@@ -627,7 +678,7 @@ service cloud.firestore {
         request.resource.data.status == 'pending' &&
         request.resource.data.likes == 0 &&
         request.resource.data.get('votedUserIds', []) == [] &&
-        request.resource.data.teamSize in ['solo', 'duo'] &&
+        request.resource.data.teamSize in ['solo', 'duo', 'team'] &&
         request.resource.data.get('screenshots', []) is list &&
         request.resource.data.get('screenshots', []).size() <= 5 &&
         request.resource.data.repoUrl is string &&
@@ -640,10 +691,8 @@ service cloud.firestore {
           isAdmin() ||
           (
             campaignTakingEntries(campaignData(request.resource.data.campaignId)) &&
-            (
-              campaignData(request.resource.data.campaignId).teamMode == 'solo_or_duo' ||
-              request.resource.data.teamSize == 'solo'
-            ) &&
+            validEntryTeam(campaignData(request.resource.data.campaignId), request.resource.data) &&
+            validEntryLinks(campaignData(request.resource.data.campaignId), request.resource.data) &&
             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('xp', 0) >=
               campaignData(request.resource.data.campaignId).minXp
@@ -659,6 +708,7 @@ service cloud.firestore {
           math.abs(request.resource.data.likes - resource.data.likes) == 1 &&
           resource.data.authorUid != request.auth.uid &&
           resource.data.get('partnerUid', null) != request.auth.uid &&
+          !(request.auth.uid in resource.data.get('memberUids', [])) &&
           // Voting locks once entries close (judging and after).
           campaignTakingEntries(campaignData(resource.data.get('campaignId', 'prayer_book_s1')))
         )

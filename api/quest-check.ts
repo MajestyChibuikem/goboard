@@ -2,7 +2,7 @@ import { getQuestConfig, GOBOARD_REPO_FULL_NAME, GOBOARD_REPO_URL, type QuestId 
 import { XP_VALUES as XP_VALUES_STATIC } from './_lib/xpRules.js';
 import { syncBadgesSafe } from './_lib/badges.js';
 import { postToDiscord } from './_lib/discord.js';
-import { campaignFromData, campaignPhase, LEGACY_CAMPAIGN_ID } from '../shared/campaigns.js';
+import { campaignFromData, campaignPhase, LEGACY_CAMPAIGN_ID, TEAM_SIZE_MAX } from '../shared/campaigns.js';
 import {
   normalizeFileContent,
   checkTwoLineScript,
@@ -422,58 +422,66 @@ export default async function handler(req: any, res: any) {
       }
 
       const subData = subSnap.data()!;
-      const authorUid = subData.authorUid;
-      const partnerUid = subData.partnerUid || null;
+      const authorUid: string = subData.authorUid;
+      // Everyone on the entry earns the same XP. Member lists only count on team
+      // entries: the rules check them there, and the admin sees them before approving.
+      const members: string[] = subData.teamSize === 'team' && Array.isArray(subData.memberUids) ? subData.memberUids : [];
+      if (members.length > TEAM_SIZE_MAX) {
+        return res.status(400).json({ success: false, error: `This entry lists more than ${TEAM_SIZE_MAX} people.` });
+      }
+      const recipients = [...new Set([authorUid, subData.partnerUid, ...members].filter(Boolean))] as string[];
+
+      // One team per student per campaign. A student can't see other teams' pending
+      // entries, so the entry form can't check their teammates; this does.
+      for (const memberUid of members) {
+        const others = await adminDb.collection('campaignSubmissions').where('memberUids', 'array-contains', memberUid).get();
+        const clash = others.docs.find(
+          (d) =>
+            d.id !== submissionId &&
+            d.data().campaignId === subData.campaignId &&
+            ['approved', 'winner'].includes(d.data().status)
+        );
+        if (clash) {
+          const name = subData.memberNames?.[memberUid] || 'A team member';
+          return res.status(409).json({
+            success: false,
+            error: `${name} is already on another approved team in this campaign. Reject this entry or ask the team to change it.`,
+          });
+        }
+      }
       const today = getTodayString();
 
       let totalAwarded = 0;
       await adminDb.runTransaction(async (tx) => {
-        const authorRead = await readXpGrantState(
-          tx,
-          adminDb,
-          `campaign_approve_${submissionId}_${authorUid}`,
-          authorUid,
-          XP_VALUES.CAMPAIGN_SUBMISSION_APPROVED,
-          today,
-          true
-        );
-
-        let partnerRead: any = null;
-        if (partnerUid && partnerUid !== authorUid) {
-          partnerRead = await readXpGrantState(
-            tx,
-            adminDb,
-            `campaign_approve_${submissionId}_${partnerUid}`,
-            partnerUid,
-            XP_VALUES.CAMPAIGN_SUBMISSION_APPROVED,
-            today,
-            true
+        totalAwarded = 0;
+        // All reads come before any write in a transaction.
+        const reads = [];
+        for (const recipient of recipients) {
+          reads.push(
+            await readXpGrantState(
+              tx,
+              adminDb,
+              `campaign_approve_${submissionId}_${recipient}`,
+              recipient,
+              XP_VALUES.CAMPAIGN_SUBMISSION_APPROVED,
+              today,
+              true
+            )
           );
         }
 
         const acc = new XpTransactionAccumulator();
-        const awardedAuthor = acc.addGrant(
-          adminDb,
-          `campaign_approve_${submissionId}_${authorUid}`,
-          authorUid,
-          authorRead,
-          'CAMPAIGN_SUBMISSION_APPROVED',
-          today,
-          { submissionId }
-        );
-
-        let awardedPartner = 0;
-        if (partnerRead && partnerUid) {
-          awardedPartner = acc.addGrant(
+        recipients.forEach((recipient, i) => {
+          totalAwarded += acc.addGrant(
             adminDb,
-            `campaign_approve_${submissionId}_${partnerUid}`,
-            partnerUid,
-            partnerRead,
+            `campaign_approve_${submissionId}_${recipient}`,
+            recipient,
+            reads[i],
             'CAMPAIGN_SUBMISSION_APPROVED',
             today,
-            { submissionId, role: 'partner' }
+            recipient === authorUid ? { submissionId } : { submissionId, role: 'partner' }
           );
-        }
+        });
 
         tx.update(subRef, {
           status: 'approved',
@@ -482,7 +490,6 @@ export default async function handler(req: any, res: any) {
         });
 
         acc.apply(tx, adminDb);
-        totalAwarded = awardedAuthor + awardedPartner;
       });
 
       return res.status(200).json({
@@ -584,11 +591,13 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      if (repoCheck.status !== 200 || !repoCheck.data || repoCheck.data.private || repoCheck.data.fork) {
+      // Campaigns that build on an existing app expect a fork of it.
+      const refusedFork = repoCheck.data?.fork === true && !campaign.allowForks;
+      if (repoCheck.status !== 200 || !repoCheck.data || repoCheck.data.private || refusedFork) {
         return res.status(400).json({
           success: false,
           error:
-            repoCheck.data?.fork
+            refusedFork
               ? 'Your submission repository cannot be a fork. Please create an original public repository.'
               : 'Could not access that GitHub repository. Make sure it exists and is set to Public.',
         });

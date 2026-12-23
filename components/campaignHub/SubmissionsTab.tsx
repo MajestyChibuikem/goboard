@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
+import { EntryAppLink, EntryChanges, EntryTeam } from './EntryExtras';
+import { entryNames, entryTypeLabel } from '../../shared/campaignTeams';
 
 /** Part of the campaign window (moved out of CampaignHubModal.tsx unchanged). */
 export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaign }) {
@@ -47,7 +49,7 @@ export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: 
               </div>
               <div className="text-sm font-semibold text-neutral-900 dark:text-white">
                 {winners
-                  .map((w) => (w.teamSize === 'duo' && w.partnerUsername ? `${w.displayName} & @${w.partnerUsername}` : w.displayName))
+                  .map(entryNames)
                   .join(' · ')}
               </div>
             </div>
@@ -65,7 +67,6 @@ export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {submissions.map((sub) => {
                 const hasVoted = user ? (sub.votedUserIds || []).includes(user.uid) : false;
-                const teamLabel = sub.teamSize === 'duo' ? `Duo • +@${sub.partnerUsername}` : 'Solo Entry';
                 return (
                   <div
                     key={sub.id}
@@ -76,7 +77,7 @@ export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: 
                     <div>
                       <div className="px-4 pt-4 pb-1 flex items-center justify-between gap-2">
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-                          {teamLabel}
+                          {entryTypeLabel(sub)}
                         </span>
                         {sub.status === 'winner' ? (
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400 text-neutral-950 inline-flex items-center gap-1">
@@ -90,16 +91,19 @@ export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: 
                       </div>
 
                       <div className="p-4 space-y-2">
-                        <div className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                          {sub.displayName}
-                          {sub.teamSize === 'duo' && sub.partnerUsername ? ` & @${sub.partnerUsername}` : ''}
-                        </div>
+                        {sub.members.length > 0 ? (
+                          <EntryTeam entry={sub} />
+                        ) : (
+                          <div className="text-sm font-extrabold text-neutral-900 dark:text-white">{entryNames(sub)}</div>
+                        )}
                         <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-3">{sub.pitchSummary}</p>
+                        <EntryChanges entry={sub} />
                       </div>
                     </div>
 
                     <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <EntryAppLink entry={sub} />
                         <a
                           href={sub.figmaUrl}
                           target="_blank"

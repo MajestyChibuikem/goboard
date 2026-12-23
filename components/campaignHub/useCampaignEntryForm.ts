@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Campaign } from '../../shared/campaigns';
+import { checkTeam, isHttpsUrl, parseChangeUrls, type CampaignRole } from '../../shared/campaignTeams';
 import { submitCampaignDesign } from '../../services/firestoreService';
 import { validateCampaignRepo } from '../../services/xpClient';
 import { useAuth } from '../../contexts/AuthContext';
@@ -7,7 +8,14 @@ import { useToast } from '../Toast';
 import type { CampaignHubTab } from '../CampaignBanner';
 import type { CampaignProgress } from './useCampaignProgress';
 
-// Moved out of CampaignHubModal.tsx unchanged.
+export interface TeammateRow {
+  handle: string;
+  role: CampaignRole;
+}
+
+/** One empty row per teammate the campaign needs, starting with the developer. */
+const emptyTeam = (minTeamSize: number): TeammateRow[] =>
+  Array.from({ length: Math.max(1, minTeamSize - 1) }, (_, i) => ({ handle: '', role: i === 0 ? 'frontend' : 'other' }));
 
 /** The entry form on the Upload tab: checking the repo and submitting. */
 export function useCampaignEntryForm(
@@ -21,6 +29,11 @@ export function useCampaignEntryForm(
   // Campaign Submission Form state
   const [teamSize, setTeamSize] = useState<'solo' | 'duo'>('solo');
   const [partnerUsername, setPartnerUsername] = useState('');
+  const isTeam = campaign?.teamMode === 'team';
+  const [myRole, setMyRole] = useState<CampaignRole>('designer');
+  const [teammates, setTeammates] = useState<TeammateRow[]>(() => emptyTeam(campaign?.minTeamSize ?? 2));
+  const [appUrl, setAppUrl] = useState('');
+  const [changesText, setChangesText] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
   const [figmaUrl, setFigmaUrl] = useState('');
   const [pitchSummary, setPitchSummary] = useState('');
@@ -32,6 +45,11 @@ export function useCampaignEntryForm(
   } | null>(null);
   const [submittingDesign, setSubmittingDesign] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // A different campaign can need a different number of people.
+  useEffect(() => {
+    setTeammates(emptyTeam(campaign?.minTeamSize ?? 2));
+  }, [campaign?.id, campaign?.minTeamSize]);
 
   const handleValidateRepo = async () => {
     setFormError(null);
@@ -88,7 +106,37 @@ export function useCampaignEntryForm(
       setFormError('Please provide a short pitch summary (at least 30 characters) for the showcase card.');
       return;
     }
-    if (teamSize === 'duo' && !partnerUsername.trim()) {
+    if (isTeam) {
+      if (teammates.some((t) => !t.handle.trim())) {
+        setFormError('Enter each teammate’s GoBoard handle, or remove the empty row.');
+        return;
+      }
+      const teamProblem = checkTeam(
+        [
+          { uid: user.uid, role: myRole },
+          ...teammates.map((t) => ({ uid: `@${t.handle.trim().replace(/^@/, '').toLowerCase()}`, role: t.role })),
+        ],
+        campaign
+      );
+      if (teamProblem) {
+        setFormError(teamProblem);
+        return;
+      }
+    }
+    if (campaign.needsAppUrl && !isHttpsUrl(appUrl)) {
+      setFormError('Enter the https link to your working app.');
+      return;
+    }
+    let changeUrls: string[] = [];
+    if (campaign.maxChanges > 0) {
+      const changes = parseChangeUrls(changesText, repoUrl, campaign.maxChanges);
+      if (changes.error) {
+        setFormError(changes.error);
+        return;
+      }
+      changeUrls = changes.urls;
+    }
+    if (!isTeam && teamSize === 'duo' && !partnerUsername.trim()) {
       setFormError('Please enter your duo partner’s @username or display name.');
       return;
     }
@@ -110,8 +158,13 @@ export function useCampaignEntryForm(
         authorPhotoURL: profile.photoURL || user.photoURL || null,
         teamSize,
         partnerUsername: teamSize === 'duo' ? partnerUsername.trim() : undefined,
+        authorHandle: profile.handle || null,
+        authorRole: myRole,
+        teammates: isTeam ? teammates : undefined,
         repoUrl: repoUrl.trim(),
         figmaUrl: figmaUrl.trim(),
+        appUrl: appUrl.trim(),
+        changeUrls,
         pitchSummary: pitchSummary.trim(),
       });
 
@@ -120,6 +173,9 @@ export function useCampaignEntryForm(
       setFigmaUrl('');
       setPitchSummary('');
       setPartnerUsername('');
+      setTeammates(emptyTeam(campaign.minTeamSize));
+      setAppUrl('');
+      setChangesText('');
       setRepoValidationInfo(null);
       setActiveTab('submissions');
     } catch (err: any) {
@@ -134,6 +190,14 @@ export function useCampaignEntryForm(
     setTeamSize,
     partnerUsername,
     setPartnerUsername,
+    myRole,
+    setMyRole,
+    teammates,
+    setTeammates,
+    appUrl,
+    setAppUrl,
+    changesText,
+    setChangesText,
     repoUrl,
     setRepoUrl,
     figmaUrl,

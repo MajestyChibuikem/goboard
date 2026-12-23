@@ -74,7 +74,7 @@ export function TechnicalChapter() {
             <code className="font-mono">/writings/&#123;writingId&#125;</code> — Lit Club submissions (<code className="font-mono">short-story</code>, <code className="font-mono">poem</code>, <code className="font-mono">essay</code>) and comments.
           </li>
           <li>
-            <code className="font-mono">/campaignSubmissions/&#123;submissionId&#125;</code> — Season 1 GoUni Prayer Book Redesign entries, <code className="font-mono">repoUrl</code>, <code className="font-mono">figmaUrl</code>, <code className="font-mono">teamSize</code>, and <code className="font-mono">votedUserIds</code>.
+            <code className="font-mono">/campaignSubmissions/&#123;submissionId&#125;</code> — Campaign entries, <code className="font-mono">repoUrl</code>, <code className="font-mono">figmaUrl</code>, <code className="font-mono">teamSize</code>, <code className="font-mono">memberUids</code>, and <code className="font-mono">votedUserIds</code>.
           </li>
           <li>
             <code className="font-mono">/xpLedger/&#123;ledgerId&#125;</code> &amp; <code className="font-mono">/xpDaily/&#123;dailyId&#125;</code> — Idempotent XP audit records and daily cap trackers.

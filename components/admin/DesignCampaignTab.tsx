@@ -10,6 +10,8 @@ import { formatDate } from '../../services/utils';
 import type { CampaignEntriesState } from './useCampaignEntries';
 import type { LightboxState } from './useLightbox';
 import { CampaignEditor } from './CampaignEditor';
+import { EntryAppLink, EntryChanges, EntryTeam } from '../campaignHub/EntryExtras';
+import { entryNames, entryTypeLabel } from '../../shared/campaignTeams';
 
 /** The "design-campaign" tab of the admin page (moved out of AdminQueue.tsx unchanged). */
 export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntriesState; lightbox: LightboxState }) {
@@ -68,13 +70,10 @@ export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntr
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                      {sub.displayName}
-                      {sub.teamSize === 'duo' && sub.partnerUsername
-                        ? ` & @${sub.partnerUsername}`
-                        : ''}
+                      {entryNames(sub)}
                     </div>
                     <div className="text-[11px] text-neutral-400">
-                      {sub.teamSize === 'duo' ? 'Duo Team' : 'Solo Entry'} • {formatDate(sub.createdAt)} • {sub.likes} votes{!entriesCampaignId ? ` • ${sub.campaignId}` : ''}
+                      {entryTypeLabel(sub)} • {formatDate(sub.createdAt)} • {sub.likes} votes{!entriesCampaignId ? ` • ${sub.campaignId}` : ''}
                     </div>
                   </div>
                   <span
@@ -95,6 +94,8 @@ export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntr
                 <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                   {sub.pitchSummary}
                 </p>
+                <EntryTeam entry={sub} />
+                <EntryChanges entry={sub} />
 
                 {sub.screenshots && sub.screenshots.length > 0 && (
                   <div className="flex gap-2 overflow-x-auto pb-1">
@@ -116,6 +117,7 @@ export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntr
                 )}
 
                 <div className="flex flex-wrap gap-2">
+                  <EntryAppLink entry={sub} />
                   <a
                     href={sub.figmaUrl}
                     target="_blank"
@@ -179,7 +181,7 @@ export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntr
                         onClick={() => handleApproveCampaignSub(sub.id)}
                         isLoading={campaignProcessingId === sub.id}
                       >
-                        <Check className="w-3.5 h-3.5 mr-1" /> Approve (+50 XP)
+                        <Check className="w-3.5 h-3.5 mr-1" /> Approve (+50 XP{sub.members.length > 0 ? ' each' : ''})
                       </Button>
                     )}
                     {sub.status === 'approved' && (

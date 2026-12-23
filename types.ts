@@ -1,3 +1,5 @@
+import type { CampaignRole } from './shared/campaignTeams.js';
+
 export enum Category {
   WEB = 'Web Development',
   MOBILE = 'Mobile App',
@@ -406,6 +408,13 @@ export interface GitHubPullRequestItem {
   mergedAt?: string | null;
 }
 
+export interface CampaignTeamMember {
+  uid: string;
+  /** What to call them, e.g. "@chidi_ux", or a display name if they have no handle. */
+  name: string;
+  role: CampaignRole;
+}
+
 export type CampaignSubmissionStatus = 'pending' | 'approved' | 'rejected' | 'winner';
 
 export interface CampaignSubmission {
@@ -414,11 +423,17 @@ export interface CampaignSubmission {
   authorUid: string;
   displayName: string;
   authorPhotoURL?: string | null;
-  teamSize: 'solo' | 'duo';
+  teamSize: 'solo' | 'duo' | 'team';
+  /** Everyone on a 'team' entry, the person who entered first. Empty for solo and duo. */
+  members: CampaignTeamMember[];
   partnerUsername?: string | null;
   partnerUid?: string | null;
   repoUrl: string;
   figmaUrl: string;
+  /** The working web app, when the campaign asks for one. */
+  appUrl?: string | null;
+  /** The pull requests to judge, one per change, when the campaign limits changes. */
+  changeUrls: string[];
   pitchSummary: string;
   screenshots: string[]; // 1 to 5 URLs
   likes: number;

@@ -23,7 +23,7 @@
   - **Quest 01 (Baby Steps, +25 XP)**: Creates public, original `GoQuests` repository on GitHub with root `README.md` (15+ chars) containing the phrase "Baby Steps".
   - **Quest 02 (0x00. Shell Basics, +50 XP)**: Creates 3 executable Bash scripts (`0-current_working_directory`, `1-listit`, `2-gouni_lab`) starting with `#!/bin/bash` on Line 1 inside `0x00-shell_basics/`.
   - Reaching the campaign's XP requirement (100 XP for Season 1) unlocks the current campaign.
-- **Campaigns**: Admins publish campaigns (brief, rubric, rewards, dates, XP requirement, solo/duo rules) from an in-app editor. Entries open and close on the published dates; voting locks once entries close. The current campaign, if any, is in `activeCampaign` at `/api/docs`. Season 1 opened with the GoUni Prayer Book Redesign.
+- **Campaigns**: Admins publish campaigns (brief, rubric, rewards, dates, XP requirement, solo, duo or team rules) from an in-app editor. Entries open and close on the published dates; voting locks once entries close. The current campaign, if any, is in `activeCampaign` at `/api/docs`. Season 1 opened with the GoUni Prayer Book Redesign.
 - **Lit Club (coming soon)**: A cross-faculty showcase for short stories, poetry and technical essays. Not open yet; `/lit-club` shows a coming-soon page until launch.
 - **Student Wallet & GoCoins (GC)**: Campus rewards balance eligible for seasonal Nigerian Naira (NGN) transfers upon admin verification of GoUni Student ID cards.
 - **AI Project Descriptions & Insights**: AI-drafted descriptions and summaries at submission time ("Draft with AI", only when the student clicks it), plus an analysis of architecture, impact, and growth suggestions that is written once per project, saved, and reused until the project changes. Runs on Groq; Gemini only when `AI_PROVIDER=gemini` is set (never as a fallback).
@@ -55,8 +55,8 @@
 - `/users/{userId}`: Student profile, `handle`, total `xp`, `seasonXp`, `goCoins`, `verificationStatus` (`none` | `pending` | `verified` | `rejected`), `githubProfile`, `completedQuests`, `badges`, `xpLedgerIds`. Private fields (email, payout details, ID card) live in `/users/{userId}/private/details`, readable only by the owner and admins.
 - `/handles/{handle}`: `{ uid }`, maps a public handle to its user.
 - `/projects/{projectId}`: Title, description, `repoUrl`, `techStack`, `status` (`idea` | `in-progress` | `beta` | `launched`), `approvalStatus` (`pending` | `approved` | `rejected`), `openToContributions`, `contributionAreas`, `githubMeta`, `updates` (Build Journey milestones & commits), `comments`.
-- `/campaigns/{campaignId}`: Published campaigns (`status`: open, judging, closed), with `briefMarkdown`, `rubric`, `rewards`, `minXp`, `teamMode`, `opensAt`, `closesAt`, `judgingEndsAt`.
-- `/campaignSubmissions/{submissionId}`: Campaign entries with `campaignId`, `repoUrl`, `figmaUrl`, `pitchSummary`, `teamSize` (`solo` | `duo`), `likes`, `votedUserIds`, `status`.
+- `/campaigns/{campaignId}`: Published campaigns (`status`: open, judging, closed), with `briefMarkdown`, `rubric`, `rewards`, `minXp`, `teamMode` (`solo` | `solo_or_duo` | `team`), `minTeamSize`, `maxTeamSize`, `needsAppUrl`, `maxChanges`, `allowForks`, `opensAt`, `closesAt`, `judgingEndsAt`.
+- `/campaignSubmissions/{submissionId}`: Campaign entries with `campaignId`, `repoUrl`, `figmaUrl`, `pitchSummary`, `teamSize` (`solo` | `duo` | `team`), `memberUids` and `memberRoles` (teams), `appUrl`, `changeUrls`, `likes`, `votedUserIds`, `status`.
 - `/writings/{writingId}`: Title, body, genre (`short-story` | `poem` | `essay`), authorUid, likes, comments.
 - `/xpLedger/{ledgerId}`: Immutable ledger tracking deterministic IDs, amount, reason, and timestamp.
 
