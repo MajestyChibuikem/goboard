@@ -52,8 +52,10 @@ function listenWhenLoaded<K extends keyof DataModule>(name: K, errorArg?: number
 export const subscribeToCampaignConfig = listenWhenLoaded('subscribeToCampaignConfig');
 export const subscribeToCampaignSubmissions = listenWhenLoaded('subscribeToCampaignSubmissions');
 export const subscribeToCampaigns = listenWhenLoaded('subscribeToCampaigns');
+export const subscribeToCampaignTeamBoard = listenWhenLoaded('subscribeToCampaignTeamBoard', 2);
 export const subscribeToCourseBounties = listenWhenLoaded('subscribeToCourseBounties');
 export const subscribeToExamPapers = listenWhenLoaded('subscribeToExamPapers');
+export const subscribeToMyCampaignTeam = listenWhenLoaded('subscribeToMyCampaignTeam', 3);
 export const subscribeToPayoutHistory = listenWhenLoaded('subscribeToPayoutHistory');
 export const subscribeToPendingProjects = listenWhenLoaded('subscribeToPendingProjects', 1);
 export const subscribeToPendingVerifications = listenWhenLoaded('subscribeToPendingVerifications');

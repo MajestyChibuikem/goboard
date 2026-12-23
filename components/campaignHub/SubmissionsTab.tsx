@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
-import { EntryAppLink, EntryChanges, EntryTeam } from './EntryExtras';
+import { EntryAppLink, EntryChanges, MemberList } from './EntryExtras';
 import { entryNames, entryTypeLabel } from '../../shared/campaignTeams';
 
 /** Part of the campaign window (moved out of CampaignHubModal.tsx unchanged). */
@@ -92,7 +92,7 @@ export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: 
 
                       <div className="p-4 space-y-2">
                         {sub.members.length > 0 ? (
-                          <EntryTeam entry={sub} />
+                          <MemberList members={sub.members} />
                         ) : (
                           <div className="text-sm font-extrabold text-neutral-900 dark:text-white">{entryNames(sub)}</div>
                         )}

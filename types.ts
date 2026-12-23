@@ -1,4 +1,4 @@
-import type { CampaignRole } from './shared/campaignTeams.js';
+import type { TeamMember } from './shared/campaignTeams.js';
 
 export enum Category {
   WEB = 'Web Development',
@@ -47,7 +47,7 @@ export interface CommentCommitRef {
 
 export interface Notification {
   id: string;
-  type: 'approval' | 'rejection' | 'comment' | 'reply' | 'mention' | 'suspension' | 'paper_approved' | 'paper_closed' | 'id_verified' | 'id_rejected' | 'payday_paid' | 'campaign_approved' | 'campaign_rejected' | 'pull_request' | 'collab_request' | 'project_update' | 'project_status' | 'commit_digest';
+  type: 'approval' | 'rejection' | 'comment' | 'reply' | 'mention' | 'suspension' | 'paper_approved' | 'paper_closed' | 'id_verified' | 'id_rejected' | 'payday_paid' | 'campaign_approved' | 'campaign_rejected' | 'campaign_team' | 'pull_request' | 'collab_request' | 'project_update' | 'project_status' | 'commit_digest';
   userId: string;
   triggerUid: string;
   triggerDisplayName: string;
@@ -408,13 +408,6 @@ export interface GitHubPullRequestItem {
   mergedAt?: string | null;
 }
 
-export interface CampaignTeamMember {
-  uid: string;
-  /** What to call them, e.g. "@chidi_ux", or a display name if they have no handle. */
-  name: string;
-  role: CampaignRole;
-}
-
 export type CampaignSubmissionStatus = 'pending' | 'approved' | 'rejected' | 'winner';
 
 export interface CampaignSubmission {
@@ -425,7 +418,7 @@ export interface CampaignSubmission {
   authorPhotoURL?: string | null;
   teamSize: 'solo' | 'duo' | 'team';
   /** Everyone on a 'team' entry, the person who entered first. Empty for solo and duo. */
-  members: CampaignTeamMember[];
+  members: TeamMember[];
   partnerUsername?: string | null;
   partnerUid?: string | null;
   repoUrl: string;

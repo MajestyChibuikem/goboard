@@ -520,15 +520,21 @@ describe('campaigns', () => {
   });
 
   // Alice and Bob, with the roles every team needs
-  const teamEntry = (over: Record<string, unknown> = {}) =>
-    entry(ALICE, {
-      teamSize: 'team',
-      memberUids: [ALICE, BOB],
-      memberRoles: { [ALICE]: 'designer', [BOB]: 'frontend' },
-      memberNames: { [ALICE]: '@alice', [BOB]: '@bob' },
-      ...over,
+  const people = {
+    memberUids: [ALICE, BOB],
+    memberRoles: { [ALICE]: 'designer', [BOB]: 'frontend' },
+    memberNames: { [ALICE]: '@alice', [BOB]: '@bob' },
+  };
+  const teamEntry = (over: Record<string, unknown> = {}) => entry(ALICE, { teamSize: 'team', teamId: 'team1', ...people, ...over });
+  const TEAM = {
+    teamMode: 'team', minTeamSize: 2, maxTeamSize: 3, needsAppUrl: false, maxChanges: 0, allowForks: false,
+    teamsLockAt: Timestamp.fromMillis(Date.now() - 1000),
+  };
+  /** The team as the server stores it. */
+  const seedTeam = (over: Record<string, unknown> = {}) =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'campaignTeams', 'team1'), { campaignId: 'break-build', ...people, invitedUids: [], inviteRoles: {}, inviteNames: {}, declinedUids: [], ...over });
     });
-  const TEAM = { teamMode: 'team', minTeamSize: 2, maxTeamSize: 3, needsAppUrl: false, maxChanges: 0, allowForks: false };
 
   it('checks team settings when a campaign is saved', async () => {
     const save = (over: Record<string, unknown>) => setDoc(doc(as(ADMIN), 'campaigns', 'break-build'), campaignDoc({ ...TEAM, ...over }));
@@ -537,18 +543,64 @@ describe('campaigns', () => {
     await assertFails(save({ minTeamSize: 4, maxTeamSize: 3 }));
     await assertFails(save({ maxTeamSize: 6 }));
     await assertFails(save({ maxChanges: 31 }));
+    await assertFails(save({ teamsLockAt: null }));
+    await assertFails(save({ teamsLockAt: Timestamp.fromMillis(Date.now() + 8 * DAY) }));
+    await assertSucceeds(save({ status: 'draft', teamsLockAt: null }));
   });
 
-  it('team campaigns only take full teams with a designer and a front-end developer', async () => {
+  it('team entries have to match the team the server stored', async () => {
     await seedCampaign(TEAM);
     const enter = (id: string, data: Record<string, unknown>) => setDoc(doc(as(ALICE), 'campaignSubmissions', id), data);
+    await assertFails(enter('t0', teamEntry()));
+    await seedTeam();
     await assertSucceeds(enter('t1', teamEntry()));
     await assertFails(enter('t2', entry(ALICE)));
-    await assertFails(enter('t3', teamEntry({ memberRoles: { [ALICE]: 'designer', [BOB]: 'other' } })));
-    await assertFails(enter('t4', teamEntry({ memberUids: [ALICE, ALICE] })));
-    await assertFails(enter('t5', teamEntry({ memberUids: ['carol', BOB], memberRoles: { carol: 'designer', [BOB]: 'frontend' }, memberNames: { carol: '@c', [BOB]: '@bob' } })));
-    await assertFails(enter('t6', teamEntry({ memberUids: [ALICE, BOB, 'c', 'd'] })));
-    await assertFails(enter('t7', teamEntry({ memberRoles: { [ALICE]: 'designer', carol: 'frontend' } })));
+    await assertFails(enter('t3', teamEntry({ memberUids: [ALICE, BOB, 'carol'] })));
+    await assertFails(enter('t4', teamEntry({ memberRoles: { [ALICE]: 'frontend', [BOB]: 'designer' } })));
+    await assertFails(enter('t5', teamEntry({ memberNames: { [ALICE]: '@alice', [BOB]: '@someone_else' } })));
+    await assertFails(setDoc(doc(as('carol'), 'campaignSubmissions', 't6'), { ...teamEntry(), authorUid: 'carol' }));
+  });
+
+  it('a team can enter only once teams are locked, and only when it is complete', async () => {
+    const enter = (id: string, data = teamEntry()) => setDoc(doc(as(ALICE), 'campaignSubmissions', id), data);
+    await seedTeam();
+    await seedCampaign({ ...TEAM, teamsLockAt: Timestamp.fromMillis(Date.now() + DAY) });
+    await assertFails(enter('l1'));
+    await seedCampaign(TEAM);
+    // Bob was invited but never accepted.
+    const alone = { memberUids: [ALICE], memberRoles: { [ALICE]: 'designer' }, memberNames: { [ALICE]: '@alice' } };
+    await seedTeam({ ...alone, invitedUids: [BOB] });
+    await assertFails(enter('l2'));
+    await assertFails(enter('l3', teamEntry(alone)));
+    const noDeveloper = { memberRoles: { [ALICE]: 'designer', [BOB]: 'other' } };
+    await seedTeam(noDeveloper);
+    await assertFails(enter('l4', teamEntry(noDeveloper)));
+    await seedTeam({ campaignId: 'another-campaign' });
+    await assertFails(enter('l5'));
+  });
+
+  it('sign-ups and teams are written by the server and seen by the people in them', async () => {
+    await seedTeam({ invitedUids: ['carol'] });
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'campaignPlayers', `break-build__${ALICE}`), { uid: ALICE, campaignId: 'break-build', role: 'designer', teamId: 'team1' });
+    });
+    const teamsWith = (uid: string, field: string) => getDocs(query(collection(as(uid), 'campaignTeams'), where(field, 'array-contains', uid)));
+    await assertSucceeds(teamsWith(BOB, 'memberUids'));
+    await assertSucceeds(teamsWith('carol', 'invitedUids'));
+    await assertFails(getDoc(doc(as('dan'), 'campaignTeams', 'team1')));
+    await assertFails(getDoc(doc(anon(), 'campaignTeams', 'team1')));
+    await assertSucceeds(getDocs(query(collection(as(ALICE), 'campaignPlayers'), where('uid', '==', ALICE))));
+    await assertFails(getDoc(doc(as(BOB), 'campaignPlayers', `break-build__${ALICE}`)));
+    for (const name of ['campaignPlayers', 'campaignTeams']) {
+      await assertSucceeds(getDocs(query(collection(as(ADMIN), name), where('campaignId', '==', 'break-build'))));
+    }
+    // Nobody can put themselves, or anyone else, on a team.
+    await assertFails(updateDoc(doc(as('carol'), 'campaignTeams', 'team1'), { memberUids: arrayUnion('carol') }));
+    await assertFails(setDoc(doc(as(ALICE), 'campaignTeams', 'mine'), { campaignId: 'break-build', ...people }));
+    await assertFails(setDoc(doc(as(BOB), 'campaignPlayers', `break-build__${BOB}`), { uid: BOB, campaignId: 'break-build' }));
+    // Admins can clear them when they delete a campaign.
+    await assertFails(deleteDoc(doc(as(ALICE), 'campaignTeams', 'team1')));
+    await assertSucceeds(deleteDoc(doc(as(ADMIN), 'campaignTeams', 'team1')));
   });
 
   it('other campaigns refuse member lists and hidden partners, which would earn XP on approval', async () => {
@@ -562,6 +614,7 @@ describe('campaigns', () => {
 
   it('asks for the working app and a limited list of changes when the campaign does', async () => {
     await seedCampaign({ ...TEAM, needsAppUrl: true, maxChanges: 2 });
+    await seedTeam();
     const pr = (n: number) => `https://github.com/a/b/pull/${n}`;
     const enter = (id: string, data: Record<string, unknown>) => setDoc(doc(as(ALICE), 'campaignSubmissions', id), teamEntry(data));
     await assertSucceeds(enter('c1', { appUrl: 'https://app.example.com', changeUrls: [pr(1), pr(2)] }));

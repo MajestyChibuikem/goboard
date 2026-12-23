@@ -299,7 +299,7 @@ Not open yet. Teams improve the existing GoUni Prayer Book web app and finish wi
 
 ### What a Campaign Can Ask For
 - **XP**: Usually 100. In a team, everyone needs it.
-- **Entry type**: Solo, solo or duo, or teams of 2 to 5. Teams need at least one designer and one front-end developer, are entered by one person using teammates' GoBoard handles, and a student can only be on one team per campaign.
+- **Entry type**: Solo, solo or duo, or teams of 2 to 5. Teams need at least one designer and one front-end developer, and a student can only be on one team per campaign. Students sign up with a role and invite teammates by handle; nobody is on a team until they accept. At the team lock date, unanswered invitations expire and admins pair up everyone without a complete team. Then one person enters for the team.
 - **GitHub repository**: Public, with a `README.md` of a minimum length (usually 80 words). Campaigns that improve an existing app accept forks.
 - **Design link**: Figma or Google Drive.
 - **Working app**: An https link.

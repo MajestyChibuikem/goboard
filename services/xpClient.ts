@@ -1,3 +1,4 @@
+import type { CampaignRole } from '../shared/campaignTeams';
 import { auth } from './firebase';
 import { loadDb } from './dataLoader';
 import { GitHubProfileData } from '../types';
@@ -266,6 +267,21 @@ export async function validateCampaignRepo(campaignId: string, repoUrl: string, 
     repoFullName: string;
     repoHtmlUrl: string;
   };
+}
+
+export type CampaignTeamRequest =
+  | { action: 'team_join'; campaignId: string; role: CampaignRole }
+  | { action: 'team_invite'; campaignId: string; handle: string; role: CampaignRole }
+  | { action: 'team_cancel_invite'; campaignId: string; uid: string }
+  | { action: 'team_respond'; teamId: string; accept: boolean }
+  | { action: 'team_leave'; campaignId: string; withdraw?: boolean }
+  | { action: 'team_admin_make'; campaignId: string; uids: string[] }
+  | { action: 'team_admin_split'; teamId: string };
+
+/** Changes a campaign team on the server, which checks the rules and tells the people involved. */
+export async function campaignTeamAction(request: CampaignTeamRequest): Promise<void> {
+  const { response, data } = await postQuestCheck(request);
+  if (!response.ok || data.success !== true) throw new Error(data.error || 'That did not work. Please try again.');
 }
 
 /** Posts a campaign's new status to Discord (admins only; each phase once). Never throws. */

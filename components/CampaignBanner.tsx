@@ -4,7 +4,7 @@ import { m as motion, AnimatePresence } from 'framer-motion';
 import { CampaignConfig, Project } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { campaignPhase, rubricTotal, type Campaign } from '../shared/campaigns';
-import { teamRuleShort } from '../shared/campaignTeams';
+import { teamRuleShort, teamStage } from '../shared/campaignTeams';
 import { CampaignCountdown, PHASE_LABEL, useNow } from './CampaignCountdown';
 import {
   ChevronRight,
@@ -20,7 +20,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 
-export type CampaignHubTab = 'quests' | 'upload' | 'tracker' | 'submissions';
+export type CampaignHubTab = 'quests' | 'upload' | 'tracker' | 'team' | 'submissions';
 
 const MINIMIZED_KEY = 'gb_quests_panel_minimized';
 
@@ -514,6 +514,14 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                                 className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-xs transition-colors cursor-pointer"
                               >
                                 Ended. See winners
+                              </button>
+                            ) : teamStage(campaign) === 'forming' ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCampaignHub('team')}
+                                className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-xs transition-colors cursor-pointer"
+                              >
+                                Join or form a team
                               </button>
                             ) : phase === 'open' ? (
                               <button

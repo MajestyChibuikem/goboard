@@ -7,14 +7,15 @@ import {
   Lock,
   Github,
   Loader2,
+  Users,
 } from 'lucide-react';
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
-import { TeamFields } from './TeamFields';
+import { MemberList } from './EntryExtras';
 
 /** Part of the campaign window (moved out of CampaignHubModal.tsx unchanged). */
 export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaign }) {
-  const { figmaUrl, formError, handleSubmitCampaignDesign, handleValidateRepo, isCampaignUnlocked, now, partnerUsername, phase, pitchSummary, profile, repoUrl, repoValidationInfo, setActiveTab, setFigmaUrl, setPartnerUsername, setPitchSummary, setRepoUrl, setRepoValidationInfo, setTeamSize, submittingDesign, teamSize, validatingRepo, winners, myRole, setMyRole, teammates, setTeammates, appUrl, setAppUrl, changesText, setChangesText } = hub;
+  const { figmaUrl, formError, handleSubmitCampaignDesign, handleValidateRepo, isCampaignUnlocked, now, partnerUsername, phase, pitchSummary, profile, repoUrl, repoValidationInfo, setActiveTab, setFigmaUrl, setPartnerUsername, setPitchSummary, setRepoUrl, setRepoValidationInfo, setTeamSize, submittingDesign, teamSize, validatingRepo, winners, teamState, appUrl, setAppUrl, changesText, setChangesText } = hub;
 
   return (
     <div>
@@ -42,6 +43,23 @@ export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campa
               </button>
             </div>
           )}
+        </div>
+      ) : campaign.teamMode === 'team' && !teamState.readyTeam && !profile?.isAdmin ? (
+        <div className="p-8 text-center rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 space-y-3 max-w-xl mx-auto">
+          <Users className="w-6 h-6 text-neutral-400 mx-auto" />
+          <div className="text-sm font-bold text-neutral-900 dark:text-white">Your team comes first</div>
+          <p className="text-xs text-neutral-500">
+            {teamState.stage === 'forming'
+              ? `You can enter once teams lock on ${new Date(campaign.teamsLockAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+              : 'You can enter once you’re on a complete team.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveTab('team')}
+            className="px-4 py-2 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-950 font-semibold text-xs cursor-pointer"
+          >
+            Go to your team
+          </button>
         </div>
       ) : (
         <form onSubmit={handleSubmitCampaignDesign} className="space-y-5 max-w-2xl mx-auto">
@@ -115,14 +133,15 @@ export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campa
           )}
 
           {campaign.teamMode === 'team' && (
-            <TeamFields
-              campaign={campaign}
-              myName={profile?.handle ? `@${profile.handle}` : profile?.displayName || 'You'}
-              myRole={myRole}
-              setMyRole={setMyRole}
-              teammates={teammates}
-              setTeammates={setTeammates}
-            />
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-neutral-700 dark:text-neutral-300">Your team</div>
+              {teamState.readyTeam ? (
+                <MemberList members={teamState.readyTeam.members} />
+              ) : (
+                <p className="text-xs text-neutral-500">Your team isn’t ready, so this form can’t be sent yet.</p>
+              )}
+              <p className="text-[11px] text-neutral-500">One person enters for the whole team.</p>
+            </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -105,6 +105,7 @@ async function loadActiveCampaign() {
       unlockThresholdXp: active.minXp,
       teamSizesAllowed: active.teamMode === 'team' ? ['team'] : active.teamMode === 'solo' ? ['solo'] : ['solo', 'duo'],
       teamRule: teamRuleText(active),
+      teamsLockAt: active.teamsLockAt || null,
       needsWorkingApp: active.needsAppUrl,
       maxChangesJudged: active.maxChanges || null,
       forksAllowed: active.allowForks,

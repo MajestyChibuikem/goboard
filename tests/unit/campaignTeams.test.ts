@@ -1,5 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { checkTeam, entryNames, entryTypeLabel, isHttpsUrl, parseChangeUrls, teamRuleShort, teamRuleText } from '../../shared/campaignTeams';
+import {
+  checkTeam,
+  entryNames,
+  entryTypeLabel,
+  isHttpsUrl,
+  parseChangeUrls,
+  suggestTeams,
+  teamRuleShort,
+  teamRuleText,
+  teamStage,
+  teamUnits,
+  type CampaignRole,
+  type TeamUnit,
+} from '../../shared/campaignTeams';
 import { applyPreset, CAMPAIGN_PRESETS } from '../../shared/campaignPresets';
 import { emptyCampaign, rubricTotal, validateCampaign } from '../../shared/campaigns';
 
@@ -18,6 +31,70 @@ describe('checkTeam', () => {
     expect(checkTeam([ada, { ...chidi, role: 'other' }], size)).toMatch(/at least one front-end developer/);
     expect(checkTeam([{ ...ada, role: 'other' }, chidi], size)).toMatch(/at least one designer/);
     expect(checkTeam([ada, { uid: 'ada', role: 'frontend' }], size)).toMatch(/twice/);
+  });
+});
+
+describe('teamStage', () => {
+  const c = { status: 'open' as const, teamMode: 'team' as const, teamsLockAt: '2027-01-08T00:00:00Z', closesAt: '2027-01-24T00:00:00Z' };
+  it('forms, locks, then is over', () => {
+    expect(teamStage(c, Date.parse('2027-01-07T23:59:59Z'))).toBe('forming');
+    expect(teamStage(c, Date.parse('2027-01-08T00:00:00Z'))).toBe('locked');
+    expect(teamStage(c, Date.parse('2027-01-24T00:00:00Z'))).toBe('over');
+    expect(teamStage({ ...c, status: 'draft' }, 0)).toBe('over');
+    expect(teamStage({ ...c, teamMode: 'solo' }, 0)).toBe('over');
+    expect(teamStage({ ...c, teamsLockAt: '' }, 0)).toBe('over');
+  });
+});
+
+describe('suggestTeams', () => {
+  // "ada:d" is a designer, "f" a front-end developer, "o" other. One string is one unit.
+  const ROLE: Record<string, CampaignRole> = { d: 'designer', f: 'frontend', o: 'other' };
+  const unit = (text: string): TeamUnit => ({
+    id: text,
+    members: text.split(' ').map((p) => ({ uid: p, name: p, role: ROLE[p.split(':')[1]] })),
+  });
+  const suggest = (units: string[], c = size) => suggestTeams(units.map(unit), c).map((g) => g.flatMap((u) => u.members.map((m) => m.uid)).sort());
+
+  it('pairs designers with developers, then gives everyone else a place', () => {
+    expect(suggest(['a:d', 'b:d', 'c:f', 'e:f'])).toEqual([['a:d', 'c:f'], ['b:d', 'e:f']]);
+    expect(suggest(['a:d', 'b:f', 'c:o'])).toEqual([['a:d', 'b:f', 'c:o']]);
+  });
+
+  it('keeps teams students formed whole, and finishes those first', () => {
+    expect(suggest(['a:d', 'b:d c:o', 'e:f'])).toEqual([['b:d', 'c:o', 'e:f']]);
+  });
+
+  it('adds someone left over to a complete team with room, and leaves complete teams alone otherwise', () => {
+    expect(suggest(['a:d b:f', 'c:d'])).toEqual([['a:d', 'b:f', 'c:d']]);
+    expect(suggest(['a:d b:f'])).toEqual([]);
+  });
+
+  it('leaves people out when the roles or places run out', () => {
+    expect(suggest(['a:d', 'b:d'])).toEqual([]);
+    expect(suggest(['a:d', 'b:f', 'c:d', 'e:d'])).toEqual([['a:d', 'b:f', 'c:d']]);
+    expect(suggest(['a:d', 'b:f'], { minTeamSize: 3, maxTeamSize: 3 })).toEqual([]);
+  });
+
+  it('only ever makes teams that can enter, with nobody twice', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      let x = seed * 7919;
+      const rand = (n: number) => (x = (x * 48271) % 2147483647) % n;
+      const c = { minTeamSize: 2 + rand(2), maxTeamSize: 3 + rand(3) };
+      let n = 0;
+      const person = () => `p${n++}:${'dfo'[rand(3)]}`;
+      const units = Array.from({ length: rand(14) }, () => (rand(4) === 0 ? `${person()} ${person()}` : person()));
+      const groups = suggestTeams(units.map(unit), c);
+      const everyone = groups.flatMap((g) => g.flatMap((u) => u.members));
+      expect(new Set(everyone.map((m) => m.uid)).size).toBe(everyone.length);
+      for (const g of groups) expect(checkTeam(g.flatMap((u) => u.members), c)).toBeNull();
+    }
+  });
+
+  it('counts people on a team once, and ignores pending invitations', () => {
+    const ada = { uid: 'ada', name: '@ada', role: 'designer' as const, campaignId: 'c', teamId: 't' };
+    const guest = { uid: 'chidi', name: '@chidi', role: 'frontend' as const };
+    const team = { id: 't', campaignId: 'c', members: [ada], invites: [guest] };
+    expect(teamUnits([ada, { ...guest, campaignId: 'c', teamId: null }], [team]).map((u) => u.id)).toEqual(['t', 'player:chidi']);
   });
 });
 
@@ -61,7 +138,7 @@ describe('entry text', () => {
 });
 
 describe('campaign presets', () => {
-  const draft = { ...emptyCampaign(2), title: 'My campaign', slug: 'my-campaign', opensAt: '2027-01-10T00:00:00.000Z', closesAt: '2027-01-24T00:00:00.000Z', rewards: ['A prize'] };
+  const draft = { ...emptyCampaign(2), title: 'My campaign', slug: 'my-campaign', teamsLockAt: '2027-01-08T00:00:00.000Z', opensAt: '2027-01-10T00:00:00.000Z', closesAt: '2027-01-24T00:00:00.000Z', rewards: ['A prize'] };
 
   it.each(CAMPAIGN_PRESETS.map((p) => p.id))('%s saves as a draft, adds up to 100 points, and has to be filled in before publishing', (id) => {
     const c = applyPreset(draft, id);

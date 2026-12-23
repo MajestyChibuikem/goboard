@@ -9,6 +9,7 @@ import { useEscapeKey } from '../../utils/useEscapeKey';
 import { useCampaignProgress } from './useCampaignProgress';
 import { useCampaignSubmissions } from './useCampaignSubmissions';
 import { useQuestChecker } from './useQuestChecker';
+import { useCampaignTeam } from './useCampaignTeam';
 import { useCampaignEntryForm } from './useCampaignEntryForm';
 
 /**
@@ -44,7 +45,8 @@ export function useCampaignHub({
   const progress = useCampaignProgress({ user, profile, projects, userVotes, campaign, adminPreviewUnlocked });
   const submissionState = useCampaignSubmissions(user, campaign, onRequireAuth);
   const quests = useQuestChecker(onRequireAuth, progress);
-  const entryForm = useCampaignEntryForm(campaign, progress, onRequireAuth, setActiveTab);
+  const teamState = useCampaignTeam(user, campaign, progress.now);
+  const entryForm = useCampaignEntryForm(campaign, progress, teamState.readyTeam, onRequireAuth, setActiveTab);
 
   const handleConnectGitHub = async () => {
     if (!user) {
@@ -67,6 +69,7 @@ export function useCampaignHub({
     ...submissionState,
     ...quests,
     ...entryForm,
+    teamState,
     user,
     profile,
     campaign,

@@ -291,7 +291,7 @@ const App: React.FC = () => {
   }, [user]);
 
   const openCampaignHub = useCallback((tab: CampaignHubTab = 'upload') => {
-    if ((tab === 'upload' || tab === 'submissions') && !user) {
+    if ((tab === 'upload' || tab === 'team' || tab === 'submissions') && !user) {
       setIsAuthModalOpen(true);
       return;
     }
@@ -561,8 +561,8 @@ const App: React.FC = () => {
                  onProfileClick={() => {
                    navigate('/profile?tab=wallet');
                  }}
-                 onCampaignClick={() => {
-                   openCampaignHub('submissions');
+                 onCampaignClick={(id) => {
+                   openCampaignHub(id === 'team' ? 'team' : 'submissions');
                  }}
                  onUserClick={(handleOrUid) => navigate(`/u/${encodeURIComponent(handleOrUid)}`)}
                />
