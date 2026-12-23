@@ -6,8 +6,8 @@
  *
  * By default the campaign is created as a DRAFT: open the admin Campaigns tab, set its
  * dates, fill in the {{link to the code}} in its brief, and publish it. Once the brief
- * below has that link, you can publish straight away by passing all four dates:
- *   --open --teams-lock=2026-12-06 --opens=2026-12-08 --closes=2026-12-29 --winners=2027-01-05
+ * below has that link, you can publish straight away by passing all five dates:
+ *   --open --qualifier-closes=2027-01-18 --teams-lock=2027-01-23 --opens=2027-01-25 --closes=2027-02-08 --winners=2027-02-15
  * (dates are read as midnight in Lagos time, UTC+1).
  *
  * Usage (needs a Firebase service account key with Firestore access):
@@ -75,7 +75,9 @@ const PRAYER_BOOK: Campaign = {
     '',
     '## Your team',
     '',
-    'Every team needs at least one designer and one front-end developer. Sign up on the **Your Team** tab and invite teammates, who choose whether to accept. If you have no complete team when teams lock, we pair you up.',
+    'Every team needs at least one designer and one front-end developer. Pass the qualifier on the **Your Team** tab first. Everyone who passes competes.',
+    '',
+    'Then invite teammates who have passed too, and they choose whether to accept. If you have no complete team when teams lock, we pair you up.',
     '',
     '## What counts as a change',
     '',
@@ -113,6 +115,27 @@ const PRAYER_BOOK: Campaign = {
   needsAppUrl: true,
   maxChanges: 8,
   allowForks: true,
+  hasQualifier: true,
+  qualifierTasks: {
+    everyone: [
+      '**Accessibility review.** Use the GoUni Prayer Book on your phone, then on a computer with only the keyboard. Find **3 problems** that make it hard for some students to use.',
+      '',
+      'For each one, say where it is, who it affects and how you would fix it, with a screenshot. Write it in a document anyone with the link can open.',
+      '',
+      'You pass with 3 real problems and a fix for each that would work.',
+    ].join('\n'),
+    designer: [
+      '**One Figma screen.** Redesign one screen of the prayer book at phone size. Fix at least one problem from your review.',
+      '',
+      'You pass if the text is easy to read, the buttons are easy to tap and the main action is clear. Set the file so anyone with the link can view it.',
+    ].join('\n'),
+    frontend: [
+      '**One responsive page.** Build one page of the prayer book and put it online. Any framework is fine, or none.',
+      '',
+      'You pass if it works from a small phone to a computer without scrolling sideways, and every link and button works with the keyboard.',
+    ].join('\n'),
+  },
+  qualifierClosesAt: lagosMidnight(arg('qualifier-closes')),
   teamsLockAt: lagosMidnight(arg('teams-lock')),
   opensAt: lagosMidnight(arg('opens')),
   closesAt: lagosMidnight(arg('closes')),
@@ -147,6 +170,7 @@ async function main() {
       closesAt: ts(PRAYER_BOOK.closesAt),
       judgingEndsAt: ts(PRAYER_BOOK.judgingEndsAt),
       teamsLockAt: ts(PRAYER_BOOK.teamsLockAt),
+      qualifierClosesAt: ts(PRAYER_BOOK.qualifierClosesAt),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: 'seed-script',

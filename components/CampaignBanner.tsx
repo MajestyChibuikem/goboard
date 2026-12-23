@@ -4,7 +4,8 @@ import { m as motion, AnimatePresence } from 'framer-motion';
 import { CampaignConfig, Project } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { campaignPhase, rubricTotal, type Campaign } from '../shared/campaigns';
-import { teamRuleShort, teamStage } from '../shared/campaignTeams';
+import { teamRuleShort } from '../shared/campaignTeams';
+import { teamButtonLabel } from '../shared/campaignQualifiers';
 import { CampaignCountdown, PHASE_LABEL, useNow } from './CampaignCountdown';
 import {
   ChevronRight,
@@ -515,13 +516,13 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                               >
                                 Ended. See winners
                               </button>
-                            ) : teamStage(campaign) === 'forming' ? (
+                            ) : teamButtonLabel(campaign) ? (
                               <button
                                 type="button"
                                 onClick={() => onOpenCampaignHub('team')}
                                 className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-xs transition-colors cursor-pointer"
                               >
-                                Join or form a team
+                                {teamButtonLabel(campaign)}
                               </button>
                             ) : phase === 'open' ? (
                               <button

@@ -1,4 +1,4 @@
-import { campaignFromData, type Campaign } from '../../shared/campaigns.js';
+import { campaignFromData, needsQualifier, type Campaign } from '../../shared/campaigns.js';
 import {
   checkInvite,
   checkTeam,
@@ -12,9 +12,17 @@ import {
   type CampaignTeam,
   type TeamMember,
 } from '../../shared/campaignTeams.js';
+import {
+  checkQualifierLinks,
+  qualifierFromData,
+  qualifierStage,
+  QUALIFIER_FEEDBACK_MAX,
+  type CampaignQualifier,
+} from '../../shared/campaignQualifiers.js';
 import { normalizeHandle } from '../../shared/handles.js';
 
-// Every change to a campaign's teams (POST /api/quest-check with a team_* action).
+// Every change to a campaign's teams and qualifiers (POST /api/quest-check with a team_*
+// or qualifier_* action).
 // Students and browsers can't write these documents, so a student is never on two teams
 // and never on one they didn't accept, unless an admin paired them after teams locked.
 
@@ -37,6 +45,7 @@ interface Notice {
 }
 
 const playerRef = (db: Db, campaignId: string, uid: string) => db.collection('campaignPlayers').doc(`${campaignId}__${uid}`);
+const qualifierRef = (db: Db, campaignId: string, uid: string) => db.collection('campaignQualifiers').doc(`${campaignId}__${uid}`);
 const nameOf = (user: Record<string, any>) => (user.handle ? `@${user.handle}` : String(user.displayName || 'Student'));
 const byUid = <K extends 'name' | 'role'>(list: TeamMember[], key: K) =>
   Object.fromEntries(list.map((m) => [m.uid, m[key]]));
@@ -98,6 +107,18 @@ const readTeam = async (tx: any, db: Db, id: string | null | undefined): Promise
   return { ...teamFromData(snap.id, snap.data()), declined: snap.data().declinedUids || [] };
 };
 
+const readQualifier = async (tx: any, db: Db, campaignId: string, uid: string): Promise<CampaignQualifier | null> => {
+  const snap = await tx.get(qualifierRef(db, campaignId, uid));
+  return snap.exists ? qualifierFromData(snap.data()) : null;
+};
+/** The role someone passed the qualifier in, or null when the campaign has no qualifier. */
+async function qualifiedRole(tx: any, db: Db, campaign: Campaign, uid: string, notPassed: string): Promise<CampaignRole | null> {
+  if (!needsQualifier(campaign)) return null;
+  const qualifier = await readQualifier(tx, db, campaign.id, uid);
+  if (qualifier?.status !== 'passed') throw new TeamError(notPassed, 403);
+  return qualifier.role;
+}
+
 /** Notifications are a courtesy: the change is already saved if one fails. */
 async function notify(db: Db, campaign: Campaign, by: { uid: string; name: string }, notices: Notice[], now: number) {
   // Kept until teams lock, so an invitation doesn't vanish from the bell before it expires.
@@ -131,11 +152,11 @@ type Action = (db: Db, body: any, me: Caller, now: number) => Promise<{ campaign
 const join: Action = async (db, body, me, now) => {
   const campaign = await loadCampaign(db, body.campaignId);
   mustBeForming(campaign, now);
-  if (!isCampaignRole(body.role)) throw new TeamError('Choose your role.', 400);
-  const role: CampaignRole = body.role;
+  if (!needsQualifier(campaign) && !isCampaignRole(body.role)) throw new TeamError('Choose your role.', 400);
   mustHaveXp(me.data, campaign, 'You need');
-  const mine: TeamMember = { uid: me.uid, name: nameOf(me.data), role };
   await db.runTransaction(async (tx: any) => {
+    const passedAs = await qualifiedRole(tx, db, campaign, me.uid, 'Pass the qualifier to sign up.');
+    const mine: TeamMember = { uid: me.uid, name: nameOf(me.data), role: passedAs ?? body.role };
     const player = await readPlayer(tx, db, campaign.id, me.uid);
     const team = await readTeam(tx, db, player?.teamId);
     if (team && (team.members.length > 1 || team.invites.length > 0)) {
@@ -155,8 +176,7 @@ const join: Action = async (db, body, me, now) => {
 const invite: Action = async (db, body, me, now) => {
   const campaign = await loadCampaign(db, body.campaignId);
   mustBeForming(campaign, now);
-  if (!isCampaignRole(body.role)) throw new TeamError('Choose a role for your teammate.', 400);
-  const role: CampaignRole = body.role;
+  if (!needsQualifier(campaign) && !isCampaignRole(body.role)) throw new TeamError('Choose a role for your teammate.', 400);
   const handle = normalizeHandle(body.handle);
   if (!handle || handle.includes('/')) throw new TeamError("Enter your teammate's GoBoard handle.", 400);
   const handleSnap = await db.collection('handles').doc(handle).get();
@@ -165,12 +185,14 @@ const invite: Action = async (db, body, me, now) => {
   if (!uid || !userSnap?.exists) throw new TeamError(`No GoBoard student has the handle @${handle}.`, 404);
   if (uid === me.uid) throw new TeamError("You're already on your own team.", 400);
   mustHaveXp(userSnap.data() || {}, campaign, `@${handle} needs`);
-  const guest: TeamMember = { uid, name: `@${handle}`, role };
+  let guest: TeamMember = { uid, name: `@${handle}`, role: body.role };
 
   let mates: TeamMember[] = [];
   await db.runTransaction(async (tx: any) => {
     const player = await readPlayer(tx, db, campaign.id, me.uid);
     if (!player) throw new TeamError('Sign up with your own role first.', 400);
+    const passedAs = await qualifiedRole(tx, db, campaign, uid, `${guest.name} hasn't passed the qualifier yet.`);
+    if (passedAs) guest = { ...guest, role: passedAs };
     const team = await readTeam(tx, db, player.teamId);
     const theirs = await readPlayer(tx, db, campaign.id, uid);
     const theirTeam = await readTeam(tx, db, theirs?.teamId);
@@ -180,7 +202,7 @@ const invite: Action = async (db, body, me, now) => {
     if (theirTeam && theirTeam.members.length > 1) throw new TeamError(`${guest.name} is already on a team.`);
     const members = team?.members ?? [{ uid: me.uid, name: player.name, role: player.role }];
     const invites = team?.invites ?? [];
-    const problem = checkInvite([...members, ...invites], role, campaign);
+    const problem = checkInvite([...members, ...invites], guest.role, campaign);
     if (problem) throw new TeamError(problem);
 
     const ref = team ? db.collection('campaignTeams').doc(team.id) : db.collection('campaignTeams').doc();
@@ -194,7 +216,7 @@ const invite: Action = async (db, body, me, now) => {
   const names = roster(mates, uid);
   return {
     campaign,
-    notices: [{ uid, message: `${nameOf(me.data)} invited you to a team for ${campaign.title}`, preview: `As ${ROLE_LABEL[role].toLowerCase()}, with ${names}. Accept or decline before teams lock.` }],
+    notices: [{ uid, message: `${nameOf(me.data)} invited you to a team for ${campaign.title}`, preview: `As ${ROLE_LABEL[guest.role].toLowerCase()}, with ${names}. Accept or decline before teams lock.` }],
   };
 };
 
@@ -229,6 +251,7 @@ const respond: Action = async (db, body, me, now) => {
     if (!team || !asked) throw gone();
     const player = await readPlayer(tx, db, campaign.id, me.uid);
     const old = await readTeam(tx, db, player?.teamId);
+    if (accept) await qualifiedRole(tx, db, campaign, me.uid, 'Pass the qualifier before joining a team.');
     // Every other open invitation, so those teams learn the place is free.
     const others = accept
       ? (await tx.get(db.collection('campaignTeams').where('invitedUids', 'array-contains', me.uid))).docs
@@ -314,6 +337,7 @@ const adminMake: Action = async (db, body, me, now) => {
     for (const uid of uids) {
       const p = await readPlayer(tx, db, campaign.id, uid);
       if (!p) throw new TeamError("Someone in that team hasn't signed up. Refresh and try again.");
+      await qualifiedRole(tx, db, campaign, uid, `${p.name} hasn't passed the qualifier.`);
       players.push(p);
     }
     const teams: CampaignTeam[] = [];
@@ -363,7 +387,91 @@ const adminSplit: Action = async (db, body, me, now) => {
   };
 };
 
+/** A student sends their qualifier, or sends it again before it closes. */
+const qualifierSubmit: Action = async (db, body, me, now) => {
+  const campaign = await loadCampaign(db, body.campaignId);
+  const stage = qualifierStage(campaign, now);
+  if (stage === 'none') throw new TeamError(`${campaign.title} has no qualifier right now.`, 400);
+  if (stage === 'closed') throw new TeamError(`The qualifier for ${campaign.title} has closed.`, 403);
+  if (!isCampaignRole(body.role)) throw new TeamError('Choose your role.', 400);
+  const role: CampaignRole = body.role;
+  mustHaveXp(me.data, campaign, 'You need');
+  const { links, error } = checkQualifierLinks(role, body.links);
+  if (error) throw new TeamError(error, 400);
+  await db.runTransaction(async (tx: any) => {
+    const before = await readQualifier(tx, db, campaign.id, me.uid);
+    if (before?.status === 'passed') throw new TeamError('You already passed the qualifier.');
+    tx.set(qualifierRef(db, campaign.id, me.uid), {
+      campaignId: campaign.id,
+      uid: me.uid,
+      name: nameOf(me.data),
+      role,
+      links,
+      status: 'pending',
+      feedback: before?.feedback ?? '',
+      submittedAt: new Date(now).toISOString(),
+    });
+  });
+  return { campaign, notices: [] };
+};
+
+/** An admin passes a qualifier, which signs the student up, or says what to fix. */
+const qualifierReview: Action = async (db, body, me, now) => {
+  const campaign = await loadCampaign(db, body.campaignId);
+  if (!(await me.isAdmin())) throw new TeamError('Only administrators can review qualifiers.', 403);
+  const stage = qualifierStage(campaign, now);
+  if (stage === 'none') throw new TeamError(`${campaign.title} isn't open, so its qualifiers can't change.`);
+  const uid = String(body.uid || '').trim();
+  const pass = body.pass === true;
+  const feedback = String(body.feedback || '').trim().slice(0, QUALIFIER_FEEDBACK_MAX);
+  if (!uid) throw new TeamError('Choose whose qualifier to review.', 400);
+  if (!pass && !feedback) throw new TeamError('Say what they should fix.', 400);
+
+  let role: CampaignRole = 'other';
+  await db.runTransaction(async (tx: any) => {
+    const qualifier = await readQualifier(tx, db, campaign.id, uid);
+    if (!qualifier) throw new TeamError('That qualifier no longer exists.', 404);
+    // Otherwise work nobody looked at could pass.
+    if (qualifier.submittedAt !== body.submittedAt) throw new TeamError(`${qualifier.name} just sent new work. Look at it before you decide.`);
+    if (pass && qualifier.status === 'passed') throw new TeamError(`${qualifier.name} already passed.`);
+    const player = await readPlayer(tx, db, campaign.id, uid);
+    const team = await readTeam(tx, db, player?.teamId);
+    if (!pass && team && team.members.length > 1) throw new TeamError(`${qualifier.name} is already on a team, so this can't be undone.`);
+    role = qualifier.role;
+
+    tx.update(qualifierRef(db, campaign.id, uid), {
+      status: pass ? 'passed' : 'not_yet',
+      feedback: pass ? '' : feedback,
+      reviewedAt: new Date(now).toISOString(),
+      reviewedBy: me.uid,
+    });
+    if (pass && !team) {
+      tx.set(playerRef(db, campaign.id, uid), {
+        uid,
+        name: qualifier.name,
+        role,
+        campaignId: campaign.id,
+        teamId: null,
+        joinedAt: new Date(now).toISOString(),
+      });
+    }
+    if (!pass && player) tx.delete(playerRef(db, campaign.id, uid));
+    if (!pass && team) tx.delete(db.collection('campaignTeams').doc(team.id));
+  });
+  const next = teamStage(campaign, now) === 'forming' ? 'Invite teammates before teams lock.' : 'An admin will put you on a team.';
+  const notice: Notice = pass
+    ? { uid, message: `You qualified for ${campaign.title}`, preview: `You're in as ${ROLE_LABEL[role].toLowerCase()}. ${next}` }
+    : {
+        uid,
+        message: stage === 'open' ? `Your qualifier for ${campaign.title} needs changes` : `You didn't qualify for ${campaign.title}`,
+        preview: feedback.slice(0, 200),
+      };
+  return { campaign, byName: 'GoBoard Campaign', notices: [notice] };
+};
+
 const ACTIONS: Record<string, Action> = {
+  qualifier_submit: qualifierSubmit,
+  qualifier_review: qualifierReview,
   team_join: join,
   team_invite: invite,
   team_cancel_invite: cancelInvite,

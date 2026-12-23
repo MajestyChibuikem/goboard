@@ -2,7 +2,8 @@
 // Pure, so the browser, the server and the tests share one set of rules.
 //
 // How a team forms:
-//  1. A student signs up with a role (campaignPlayers/{campaignId}__{uid}).
+//  1. A student signs up with a role (campaignPlayers/{campaignId}__{uid}). If the campaign
+//     has a qualifier, passing it signs them up (campaignQualifiers.ts).
 //  2. They invite people. Nobody is on a team until they accept (campaignTeams/{id}).
 //  3. At campaign.teamsLockAt invitations expire, and admins pair up everyone who
 //     isn't on a complete team.

@@ -186,6 +186,16 @@ rules_version = '2';
 //   - total: number
 //   - updatedAt: timestamp
 //
+// Collection: /campaignQualifiers/{campaignId__uid} (written by the server)
+// Fields:
+//   - campaignId, uid, name: string
+//   - role: string ('designer' | 'frontend' | 'other')
+//   - links: map of 'everyone' | 'design' | 'page' | 'code' to an https link
+//   - status: string ('pending' | 'passed' | 'not_yet')
+//   - feedback: string (what an admin asked them to fix)
+//   - submittedAt: string (ISO)
+//   - reviewedAt: string (ISO), reviewedBy: string (admin UID), once reviewed
+//
 // Collection: /campaignPlayers/{campaignId__uid} (written by the server)
 // Fields:
 //   - campaignId, uid, name: string
@@ -602,6 +612,13 @@ service cloud.firestore {
         request.time < c.closesAt;
     }
 
+    function validQualifierTasks(t) {
+      return t is map && t.keys().hasOnly(['everyone', 'designer', 'frontend']) &&
+        t.get('everyone', '') is string && t.get('everyone', '').size() <= 5000 &&
+        t.get('designer', '') is string && t.get('designer', '').size() <= 5000 &&
+        t.get('frontend', '') is string && t.get('frontend', '').size() <= 5000;
+    }
+
     function validCampaign(d) {
       return d.keys().hasAll(['slug', 'season', 'title', 'tagline', 'briefMarkdown', 'rubric', 'rewards',
                               'minXp', 'teamMode', 'linkLabel', 'minReadmeWords', 'status']) &&
@@ -620,8 +637,12 @@ service cloud.firestore {
           (d.minTeamSize is int && d.maxTeamSize is int &&
            d.minTeamSize >= 2 && d.minTeamSize <= d.maxTeamSize && d.maxTeamSize <= 5 &&
            (d.status in ['draft', 'archived'] ||
-            (d.get('teamsLockAt', null) is timestamp && d.teamsLockAt < d.closesAt)))
+            (d.get('teamsLockAt', null) is timestamp && d.teamsLockAt < d.closesAt &&
+             (d.get('hasQualifier', false) == false ||
+              (d.get('qualifierClosesAt', null) is timestamp && d.qualifierClosesAt < d.teamsLockAt)))))
         ) &&
+        d.get('hasQualifier', false) is bool &&
+        validQualifierTasks(d.get('qualifierTasks', {})) &&
         d.get('maxChanges', 0) is int && d.get('maxChanges', 0) >= 0 && d.get('maxChanges', 0) <= 30 &&
         d.get('needsAppUrl', false) is bool &&
         d.get('allowForks', false) is bool &&
@@ -690,6 +711,14 @@ service cloud.firestore {
     // Who signed up for a team campaign, and the teams they form. Written only by the
     // server (api/_lib/campaignTeams.ts).
     match /campaignPlayers/{playerId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update: if false;
+      // When an admin deletes the campaign.
+      allow delete: if isAdmin();
+    }
+
+    // Qualifier work and its result. Written only by the server: a student can't pass themselves.
+    match /campaignQualifiers/{qualifierId} {
       allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow create, update: if false;
       // When an admin deletes the campaign.

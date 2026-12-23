@@ -1,5 +1,6 @@
 import React from 'react';
-import { rubricTotal, type Campaign } from '../../shared/campaigns';
+import { needsQualifier, rubricTotal, type Campaign } from '../../shared/campaigns';
+import { teamButtonLabel } from '../../shared/campaignQualifiers';
 import { teamRuleText } from '../../shared/campaignTeams';
 import { CampaignCountdown, PHASE_LABEL } from '../CampaignCountdown';
 import { SimpleMarkdown } from '../SimpleMarkdown';
@@ -82,6 +83,7 @@ export function TrackerTab({ hub, campaign }: { hub: CampaignHub; campaign: Camp
 
               <div className="p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 text-xs text-neutral-600 dark:text-neutral-400 space-y-1">
                 <div className="flex items-center gap-2"><Users className="w-3.5 h-3.5 shrink-0" /> {teamRuleText(campaign)}</div>
+                {needsQualifier(campaign) && campaign.qualifierClosesAt && <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5 shrink-0" /> Qualifier closes {new Date(campaign.qualifierClosesAt).toLocaleString()}</div>}
                 {campaign.teamMode === 'team' && campaign.teamsLockAt && <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5 shrink-0" /> Teams lock {new Date(campaign.teamsLockAt).toLocaleString()}</div>}
                 {campaign.maxChanges > 0 && <div className="flex items-center gap-2"><GitPullRequest className="w-3.5 h-3.5 shrink-0" /> Up to {campaign.maxChanges} changes judged, one pull request each</div>}
                 {campaign.needsAppUrl && <div className="flex items-center gap-2"><Globe className="w-3.5 h-3.5 shrink-0" /> Your app must be online for the judges</div>}
@@ -93,13 +95,13 @@ export function TrackerTab({ hub, campaign }: { hub: CampaignHub; campaign: Camp
           </div>
 
           <div className="flex justify-end">
-            {hub.teamState.stage === 'forming' ? (
+            {teamButtonLabel(campaign, hub.now) ? (
               <button
                 type="button"
                 onClick={() => setActiveTab('team')}
                 className="px-5 py-2.5 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
               >
-                Join or form a team <ArrowRight className="w-4 h-4" />
+                {teamButtonLabel(campaign, hub.now)} <ArrowRight className="w-4 h-4" />
               </button>
             ) : phase === 'open' ? (
               <button

@@ -36,6 +36,7 @@ import { isCampaignRole, isHttpsUrl, isPullRequestUrl, type CampaignTeam } from 
 import { createNotification, findUserByDisplayName } from './notifications';
 import {
   campaignPlayersCol,
+  campaignQualifiersCol,
   campaignSubmissionsCol,
   campaignTeamsCol,
   campaignsCol,
@@ -100,6 +101,7 @@ export async function saveCampaign(campaign: Campaign, adminUid: string, isNew: 
     closesAt: toTimestamp(rest.closesAt),
     judgingEndsAt: toTimestamp(rest.judgingEndsAt),
     teamsLockAt: toTimestamp(rest.teamsLockAt),
+    qualifierClosesAt: toTimestamp(rest.qualifierClosesAt),
     updatedAt: serverTimestamp(),
     updatedBy: adminUid,
   };
@@ -150,8 +152,8 @@ export async function deleteCampaign(campaign: Campaign, opts: { withEntries: bo
     return found.size;
   };
   const removed = opts.withEntries ? await clear(campaignSubmissionsCol) : 0;
-  // Otherwise a later campaign with the same slug would start with these teams.
-  if (campaign.teamMode === 'team') await Promise.all([clear(campaignPlayersCol), clear(campaignTeamsCol)]);
+  // Otherwise a later campaign with the same slug would start with these qualifiers and teams.
+  if (campaign.teamMode === 'team') await Promise.all([campaignQualifiersCol, campaignPlayersCol, campaignTeamsCol].map(clear));
   await deleteDoc(doc(campaignsCol, campaign.id));
   return removed;
 }

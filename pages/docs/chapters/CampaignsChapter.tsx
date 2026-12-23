@@ -38,6 +38,9 @@ export function CampaignsChapter() {
             <strong>Enough XP:</strong> usually 100. In a team, everyone needs it. Finishing onboarding, connecting GitHub and doing Genesis Quests 01 &amp; 02 gets you there.
           </li>
           <li>
+            <strong>A qualifier:</strong> some team campaigns start with one. On the <strong>Your Team</strong> tab, choose a role, do the task for everyone and the one for your role, and send the links. An admin passes it or tells you what to fix, and you can send it again until the qualifier closes. Everyone who passes competes, in the role they passed in.
+          </li>
+          <li>
             <strong>Solo, duo or team:</strong> team campaigns need at least one designer and one front-end developer. Sign up on the <strong>Your Team</strong> tab with your role, then invite teammates by their GoBoard <code className="font-mono">@handle</code>. They choose whether to accept. When teams lock, unanswered invitations expire and an admin pairs up everyone without a complete team. After that, one person enters for the whole team.
           </li>
           <li>

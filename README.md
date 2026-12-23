@@ -83,6 +83,7 @@ The server reads the student's repo through the GitHub API, checks it, and award
 ### Campaigns
 Time-boxed campus challenges, such as **The GoUni Prayer Book Redesign**:
 - solo, duo or team entries. Teams need a designer and a front-end developer; students invite each other and choose whether to accept, until a deadline, and then admins pair up the rest
+- an optional qualifier for team campaigns: students send a small task, an admin passes it or asks for changes, and everyone who passes competes
 - a GitHub repo and a design link, plus the working app and a limited list of changes when the campaign asks for them
 - admin review
 - community voting, where students can't vote for their own entry

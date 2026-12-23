@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import type { Campaign } from '../../shared/campaigns';
+import { needsQualifier, type Campaign } from '../../shared/campaigns';
+import type { CampaignQualifier } from '../../shared/campaignQualifiers';
 import { checkTeam, teamStage, type CampaignPlayer, type CampaignTeam } from '../../shared/campaignTeams';
 import { subscribeToMyCampaignTeam } from '../../services/firestoreService';
 import { campaignTeamAction, type CampaignTeamRequest } from '../../services/xpClient';
 import { useToast } from '../Toast';
 
 interface MyTeam {
+  qualifier: CampaignQualifier | null;
   player: CampaignPlayer | null;
   team: CampaignTeam | null;
   invitations: CampaignTeam[];
@@ -19,13 +21,14 @@ export function useCampaignTeam(user: User | null, campaign: Campaign | null, no
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const campaignId = campaign?.teamMode === 'team' ? campaign.id : null;
+  const hasQualifier = !!campaign && needsQualifier(campaign);
 
   useEffect(() => {
     setMine(null);
     setLoadFailed(false);
     if (!campaignId || !user) return;
-    return subscribeToMyCampaignTeam(campaignId, user.uid, setMine, () => setLoadFailed(true));
-  }, [campaignId, user?.uid]);
+    return subscribeToMyCampaignTeam({ id: campaignId, teamMode: 'team', hasQualifier }, user.uid, setMine, () => setLoadFailed(true));
+  }, [campaignId, hasQualifier, user?.uid]);
 
   /** Runs one team action. Returns true when it worked. */
   const act = async (request: CampaignTeamRequest, done: string): Promise<boolean> => {
