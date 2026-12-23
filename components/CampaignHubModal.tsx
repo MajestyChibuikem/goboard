@@ -10,12 +10,14 @@ import {
   Trophy,
   Terminal,
   Palette,
+  Users,
 } from 'lucide-react';
 import { useCampaignHub } from './campaignHub/useCampaignHub';
 import { closeOnBackdrop } from '../utils/closeOnBackdrop';
 import { QuestsTab } from './campaignHub/QuestsTab';
 import { TrackerTab } from './campaignHub/TrackerTab';
 import { UploadTab } from './campaignHub/UploadTab';
+import { TeamTab } from './campaignHub/TeamTab';
 import { SubmissionsTab } from './campaignHub/SubmissionsTab';
 
 const MODAL_ANIM_MS = 180;
@@ -106,6 +108,9 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
               label: 'Campaign Brief',
               icon: isCampaignUnlocked ? Target : Lock,
             },
+            ...(campaign.teamMode === 'team'
+              ? [{ id: 'team' as CampaignHubTab, label: 'Your Team', icon: isCampaignUnlocked ? Users : Lock }]
+              : []),
             {
               id: 'upload' as CampaignHubTab,
               label: 'Submit Entry',
@@ -165,6 +170,10 @@ export const CampaignHubModal: React.FC<CampaignHubModalProps> = ({
 
           {activeTab === 'tracker' && campaign && (
             <TrackerTab hub={hub} campaign={campaign} />
+          )}
+
+          {activeTab === 'team' && campaign && (
+            <TeamTab hub={hub} campaign={campaign} />
           )}
 
           {activeTab === 'upload' && campaign && (

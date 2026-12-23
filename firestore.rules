@@ -186,6 +186,22 @@ rules_version = '2';
 //   - total: number
 //   - updatedAt: timestamp
 //
+// Collection: /campaignPlayers/{campaignId__uid} (written by the server)
+// Fields:
+//   - campaignId, uid, name: string
+//   - role: string ('designer' | 'frontend' | 'other')
+//   - teamId: string or null (null = no team yet)
+//   - joinedAt: string (ISO)
+//
+// Collection: /campaignTeams/{teamId} (written by the server)
+// Fields:
+//   - campaignId: string
+//   - memberUids, memberRoles, memberNames: people who accepted, or were paired by an admin
+//   - invitedUids, inviteRoles, inviteNames: people who haven't answered
+//   - declinedUids: list of UIDs
+//   - pairedBy: string (optional admin UID)
+//   - createdAt: string (ISO)
+//
 // Collection: /campaignSubmissions/{submissionId}
 // Fields:
 //   - campaignId: string ('prayer_book_s1')
@@ -193,6 +209,7 @@ rules_version = '2';
 //   - displayName: string
 //   - authorPhotoURL: string or null (optional)
 //   - teamSize: string ('solo' | 'duo' | 'team')
+//   - teamId: string, the campaignTeams document it matches (team entries only)
 //   - memberUids: list of UIDs, the author included (team entries only)
 //   - memberRoles: map of UID to 'designer' | 'frontend' | 'other' (team entries only)
 //   - memberNames: map of UID to the name shown, e.g. '@chidi_ux' (team entries only)
@@ -601,7 +618,9 @@ service cloud.firestore {
         (
           d.teamMode != 'team' ||
           (d.minTeamSize is int && d.maxTeamSize is int &&
-           d.minTeamSize >= 2 && d.minTeamSize <= d.maxTeamSize && d.maxTeamSize <= 5)
+           d.minTeamSize >= 2 && d.minTeamSize <= d.maxTeamSize && d.maxTeamSize <= 5 &&
+           (d.status in ['draft', 'archived'] ||
+            (d.get('teamsLockAt', null) is timestamp && d.teamsLockAt < d.closesAt)))
         ) &&
         d.get('maxChanges', 0) is int && d.get('maxChanges', 0) >= 0 && d.get('maxChanges', 0) <= 30 &&
         d.get('needsAppUrl', false) is bool &&
@@ -620,22 +639,26 @@ service cloud.firestore {
         );
     }
 
+    function campaignTeam(teamId) {
+      return get(/databases/$(database)/documents/campaignTeams/$(teamId)).data;
+    }
+
     // The kind of entry a campaign takes. Only team entries may list members: everyone
-    // listed earns XP on approval, so a solo entry can't slip names in.
+    // listed earns XP on approval, so a solo entry can't slip names in. A team entry has
+    // to match a team the server made, where everyone accepted or was paired by an admin.
     function validEntryTeam(c, d) {
       return c.teamMode == 'team'
         ? (
             d.teamSize == 'team' &&
-            d.memberUids is list &&
-            d.memberUids.size() >= c.minTeamSize && d.memberUids.size() <= c.maxTeamSize &&
-            d.memberUids.toSet().size() == d.memberUids.size() &&
+            request.time >= c.teamsLockAt &&
+            d.teamId is string &&
+            campaignTeam(d.teamId).campaignId == d.campaignId &&
+            d.memberUids == campaignTeam(d.teamId).memberUids &&
+            d.memberRoles == campaignTeam(d.teamId).memberRoles &&
+            d.memberNames == campaignTeam(d.teamId).memberNames &&
             d.authorUid in d.memberUids &&
-            d.memberRoles is map &&
-            d.memberRoles.keys().toSet() == d.memberUids.toSet() &&
-            d.memberRoles.values().hasOnly(['designer', 'frontend', 'other']) &&
-            d.memberRoles.values().hasAll(['designer', 'frontend']) &&
-            d.memberNames is map &&
-            d.memberNames.keys().toSet() == d.memberUids.toSet()
+            d.memberUids.size() >= c.minTeamSize && d.memberUids.size() <= c.maxTeamSize &&
+            d.memberRoles.values().hasAll(['designer', 'frontend'])
           )
         : (
             !('memberUids' in d) &&
@@ -662,6 +685,26 @@ service cloud.firestore {
       allow create, update: if isAdmin() && validCampaign(request.resource.data);
       // Live campaigns can't be deleted by accident: archive (or unpublish) one first.
       allow delete: if isAdmin() && resource.data.status in ['draft', 'archived'];
+    }
+
+    // Who signed up for a team campaign, and the teams they form. Written only by the
+    // server (api/_lib/campaignTeams.ts).
+    match /campaignPlayers/{playerId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update: if false;
+      // When an admin deletes the campaign.
+      allow delete: if isAdmin();
+    }
+
+    match /campaignTeams/{teamId} {
+      allow read: if isSignedIn() && (
+        request.auth.uid in resource.data.memberUids ||
+        request.auth.uid in resource.data.invitedUids ||
+        isAdmin()
+      );
+      allow create, update: if false;
+      // When an admin deletes the campaign.
+      allow delete: if isAdmin();
     }
 
     match /campaignSubmissions/{submissionId} {

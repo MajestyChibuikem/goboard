@@ -22,6 +22,8 @@ export const courseBountiesCol = collection(db, 'courseBounties');
 export const payoutsCol = collection(db, 'payouts');
 export const campaignSubmissionsCol = collection(db, 'campaignSubmissions');
 export const campaignsCol = collection(db, 'campaigns');
+export const campaignPlayersCol = collection(db, 'campaignPlayers');
+export const campaignTeamsCol = collection(db, 'campaignTeams');
 
 // ─── Private user details (users/{uid}/private/details) ───
 // Email, bank details and student ID links live here, readable only by the owner and admins.

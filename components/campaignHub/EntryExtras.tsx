@@ -1,14 +1,14 @@
 import React from 'react';
 import { GitPullRequest, Globe } from 'lucide-react';
 import type { CampaignSubmission } from '../../types';
-import { ROLE_LABEL } from '../../shared/campaignTeams';
+import { ROLE_LABEL, type TeamMember } from '../../shared/campaignTeams';
 
-/** Who did what on a team entry. Nothing for solo and duo entries. */
-export function EntryTeam({ entry }: { entry: CampaignSubmission }) {
-  if (entry.members.length === 0) return null;
+/** Who does what on a team. */
+export function MemberList({ members }: { members: TeamMember[] }) {
+  if (members.length === 0) return null;
   return (
     <ul className="flex flex-wrap gap-1.5">
-      {entry.members.map((m) => (
+      {members.map((m) => (
         <li key={m.uid} className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-300">
           <span className="font-semibold text-neutral-900 dark:text-white">{m.name}</span> · {ROLE_LABEL[m.role]}
         </li>

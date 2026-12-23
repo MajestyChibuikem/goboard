@@ -115,11 +115,19 @@ describe('validateCampaign', () => {
 
 describe('team and change settings', () => {
   it('checks team sizes only for team campaigns', () => {
-    expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 2, maxTeamSize: 3 }))).toEqual([]);
+    expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 2, maxTeamSize: 3, teamsLockAt: '2026-12-09T00:00:00.000Z' }))).toEqual([]);
     expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 1 })).join(' ')).toMatch(/2 to 5 people/);
     expect(validateCampaign(make({ teamMode: 'team', maxTeamSize: 6 })).join(' ')).toMatch(/2 to 5 people/);
     expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 4, maxTeamSize: 3 })).join(' ')).toMatch(/larger/);
     expect(validateCampaign(make({ teamMode: 'solo', minTeamSize: 0 }))).toEqual([]);
+  });
+
+  it('needs a date for teams to lock, before entries close', () => {
+    const team = (teamsLockAt: string, status: Campaign['status'] = 'open') => validateCampaign(make({ teamMode: 'team', teamsLockAt, status })).join(' ');
+    expect(team('')).toMatch(/date teams lock/);
+    expect(team('2026-12-31T00:00:00.000Z')).toMatch(/before entries close/);
+    expect(team('', 'draft')).toBe('');
+    expect(validateCampaign(make({ teamMode: 'solo_or_duo' }))).toEqual([]);
   });
 
   it('keeps the change limit within range', () => {

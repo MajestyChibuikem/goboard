@@ -32,11 +32,12 @@ import { db } from '../firestoreDb';
 import { approveCampaignSubmissionOnServer } from '../xpClient';
 import { CampaignSubmission } from '../../types';
 import { cleanOldFirebaseUrl } from '../utils';
-import { checkTeam, isCampaignRole, isHttpsUrl, isPullRequestUrl, type CampaignRole } from '../../shared/campaignTeams';
+import { isCampaignRole, isHttpsUrl, isPullRequestUrl, type CampaignTeam } from '../../shared/campaignTeams';
 import { createNotification, findUserByDisplayName } from './notifications';
-import { resolveProfileUid } from './profiles';
 import {
+  campaignPlayersCol,
   campaignSubmissionsCol,
+  campaignTeamsCol,
   campaignsCol,
   tsToISO,
   usersCol,
@@ -98,6 +99,7 @@ export async function saveCampaign(campaign: Campaign, adminUid: string, isNew: 
     opensAt: toTimestamp(rest.opensAt),
     closesAt: toTimestamp(rest.closesAt),
     judgingEndsAt: toTimestamp(rest.judgingEndsAt),
+    teamsLockAt: toTimestamp(rest.teamsLockAt),
     updatedAt: serverTimestamp(),
     updatedBy: adminUid,
   };
@@ -138,16 +140,18 @@ export async function deleteCampaign(campaign: Campaign, opts: { withEntries: bo
   if (campaign.status !== 'draft' && campaign.status !== 'archived') {
     throw new Error('Archive the campaign before deleting it.');
   }
-  let removed = 0;
-  if (opts.withEntries) {
-    const entries = await getDocs(query(campaignSubmissionsCol, where('campaignId', '==', campaign.id)));
-    for (let i = 0; i < entries.docs.length; i += 400) {
+  const clear = async (col: typeof campaignSubmissionsCol) => {
+    const found = await getDocs(query(col, where('campaignId', '==', campaign.id)));
+    for (let i = 0; i < found.docs.length; i += 400) {
       const batch = writeBatch(db);
-      entries.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      found.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
-    removed = entries.size;
-  }
+    return found.size;
+  };
+  const removed = opts.withEntries ? await clear(campaignSubmissionsCol) : 0;
+  // Otherwise a later campaign with the same slug would start with these teams.
+  if (campaign.teamMode === 'team') await Promise.all([clear(campaignPlayersCol), clear(campaignTeamsCol)]);
   await deleteDoc(doc(campaignsCol, campaign.id));
   return removed;
 }
@@ -190,39 +194,6 @@ function campaignSubmissionFromDoc(docSnap: any): CampaignSubmission {
   };
 }
 
-export interface TeammateInput {
-  handle: string;
-  role: CampaignRole;
-}
-
-/**
- * Finds each teammate's account and checks the team can enter. Everyone needs the
- * campaign's entry XP, not only the person filling in the form.
- */
-async function resolveTeam(
-  campaign: Campaign,
-  author: { uid: string; name: string; role: CampaignRole },
-  teammates: TeammateInput[]
-): Promise<Array<{ uid: string; name: string; role: CampaignRole }>> {
-  const others = await Promise.all(
-    teammates.map(async ({ handle, role }) => {
-      const key = handle.trim().replace(/^@/, '').toLowerCase();
-      const uid = key ? await resolveProfileUid(key) : null;
-      const snap = uid ? await getDoc(doc(usersCol, uid)) : null;
-      if (!uid || !snap?.exists()) throw new Error(`No GoBoard student has the handle @${key}.`);
-      const xp = Number(snap.data().xp) || 0;
-      if (xp < campaign.minXp) {
-        throw new Error(`@${key} has ${xp} XP. Everyone on the team needs at least ${campaign.minXp}.`);
-      }
-      return { uid, name: `@${key}`, role };
-    })
-  );
-  const members = [author, ...others];
-  const problem = checkTeam(members, campaign);
-  if (problem) throw new Error(problem);
-  return members;
-}
-
 export async function submitCampaignDesign(params: {
   campaign: Campaign;
   authorUid: string;
@@ -230,10 +201,8 @@ export async function submitCampaignDesign(params: {
   authorPhotoURL?: string | null;
   teamSize: 'solo' | 'duo';
   partnerUsername?: string;
-  /** For 'team' campaigns: what the person entering is called and does, and their teammates. */
-  authorHandle?: string | null;
-  authorRole?: CampaignRole;
-  teammates?: TeammateInput[];
+  /** For 'team' campaigns: the locked team. The rules check it against the stored one. */
+  team?: CampaignTeam | null;
   repoUrl: string;
   figmaUrl: string;
   appUrl?: string;
@@ -267,17 +236,9 @@ export async function submitCampaignDesign(params: {
         : `You're already on a team for ${campaign.title}.`
     );
   }
-  const members = isTeam
-    ? await resolveTeam(
-        campaign,
-        {
-          uid: params.authorUid,
-          name: params.authorHandle ? `@${params.authorHandle}` : params.displayName,
-          role: params.authorRole || 'other',
-        },
-        params.teammates || []
-      )
-    : [];
+  const { team } = params;
+  if (isTeam && !team) throw new Error('Your team has to be complete before you can enter.');
+  const members = team?.members ?? [];
 
   // Upload screenshots to Cloudinary if provided
   const uploadedUrls: string[] = [];
@@ -324,6 +285,7 @@ export async function submitCampaignDesign(params: {
     figmaUrl: params.figmaUrl.trim(),
     // Left out unless the campaign uses them, so older kinds of entry look as they did.
     ...(isTeam && {
+      teamId: team!.id,
       memberUids: members.map((m) => m.uid),
       memberRoles: Object.fromEntries(members.map((m) => [m.uid, m.role])),
       memberNames: Object.fromEntries(members.map((m) => [m.uid, m.name])),

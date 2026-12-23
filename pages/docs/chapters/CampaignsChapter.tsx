@@ -38,7 +38,7 @@ export function CampaignsChapter() {
             <strong>Enough XP:</strong> usually 100. In a team, everyone needs it. Finishing onboarding, connecting GitHub and doing Genesis Quests 01 &amp; 02 gets you there.
           </li>
           <li>
-            <strong>Solo, duo or team:</strong> team campaigns need at least one designer and one front-end developer. One person enters for everyone, using each teammate's GoBoard <code className="font-mono">@handle</code>. You can only be on one team per campaign.
+            <strong>Solo, duo or team:</strong> team campaigns need at least one designer and one front-end developer. Sign up on the <strong>Your Team</strong> tab with your role, then invite teammates by their GoBoard <code className="font-mono">@handle</code>. They choose whether to accept. When teams lock, unanswered invitations expire and an admin pairs up everyone without a complete team. After that, one person enters for the whole team.
           </li>
           <li>
             <strong>A public GitHub repository</strong> whose <code className="font-mono">README.md</code> explains your work (usually at least 80 words). Campaigns that improve an existing app accept a fork of it.

@@ -35,6 +35,7 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
       case 'pull_request':
         return <GitPullRequest className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'collab_request':
+      case 'campaign_team':
         return <Handshake className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       case 'project_update':
         return <Bookmark className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
@@ -73,6 +74,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         return 'Pull Request Submitted';
       case 'collab_request':
         return 'Collaboration Request';
+      case 'campaign_team':
+        return 'Campaign Team';
       case 'project_update':
         return 'Favourite Updated';
       case 'project_status':

@@ -46,6 +46,8 @@ export interface Campaign {
   maxChanges: number;
   /** Accept forks as entries, for campaigns that build on an existing app. */
   allowForks: boolean;
+  /** Team campaigns: when invitations expire and admins pair up whoever has no team. ISO. */
+  teamsLockAt: string;
   opensAt: string; // ISO
   closesAt: string; // ISO
   judgingEndsAt: string; // ISO
@@ -183,6 +185,11 @@ export function validateCampaign(c: Campaign): string[] {
     } else {
       if (closes <= opens) errors.push('The close date must be after the open date.');
       if (judging < closes) errors.push('The winners date must be on or after the close date.');
+      if (c.teamMode === 'team') {
+        const lock = time(c.teamsLockAt);
+        if (lock === null) errors.push('Set the date teams lock before publishing.');
+        else if (lock >= closes) errors.push('Teams must lock before entries close.');
+      }
     }
     if (!c.briefMarkdown.trim()) errors.push('Write the brief before publishing.');
     const texts = [c.title, c.tagline, c.briefMarkdown, c.linkLabel, ...c.rubric.map((x) => x.label), ...c.rewards];
@@ -211,6 +218,7 @@ export function emptyCampaign(season = 1): Campaign {
     needsAppUrl: false,
     maxChanges: 0,
     allowForks: false,
+    teamsLockAt: '',
     opensAt: '',
     closesAt: '',
     judgingEndsAt: '',
@@ -254,6 +262,7 @@ export function campaignFromData(id: string, d: Record<string, any>): Campaign {
     needsAppUrl: d.needsAppUrl === true,
     maxChanges: Number.isInteger(d.maxChanges) ? d.maxChanges : base.maxChanges,
     allowForks: d.allowForks === true,
+    teamsLockAt: toIso(d.teamsLockAt),
     opensAt: toIso(d.opensAt),
     closesAt: toIso(d.closesAt),
     judgingEndsAt: toIso(d.judgingEndsAt),

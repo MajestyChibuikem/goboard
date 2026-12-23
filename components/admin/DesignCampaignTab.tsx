@@ -10,7 +10,7 @@ import { formatDate } from '../../services/utils';
 import type { CampaignEntriesState } from './useCampaignEntries';
 import type { LightboxState } from './useLightbox';
 import { CampaignEditor } from './CampaignEditor';
-import { EntryAppLink, EntryChanges, EntryTeam } from '../campaignHub/EntryExtras';
+import { EntryAppLink, EntryChanges, MemberList } from '../campaignHub/EntryExtras';
 import { entryNames, entryTypeLabel } from '../../shared/campaignTeams';
 
 /** The "design-campaign" tab of the admin page (moved out of AdminQueue.tsx unchanged). */
@@ -94,7 +94,7 @@ export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntr
                 <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                   {sub.pitchSummary}
                 </p>
-                <EntryTeam entry={sub} />
+                <MemberList members={sub.members} />
                 <EntryChanges entry={sub} />
 
                 {sub.screenshots && sub.screenshots.length > 0 && (

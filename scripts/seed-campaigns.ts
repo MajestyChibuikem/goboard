@@ -6,8 +6,8 @@
  *
  * By default the campaign is created as a DRAFT: open the admin Campaigns tab, set its
  * dates, fill in the {{link to the code}} in its brief, and publish it. Once the brief
- * below has that link, you can publish straight away by passing all three dates:
- *   --open --opens=2026-12-08 --closes=2026-12-29 --winners=2027-01-05
+ * below has that link, you can publish straight away by passing all four dates:
+ *   --open --teams-lock=2026-12-06 --opens=2026-12-08 --closes=2026-12-29 --winners=2027-01-05
  * (dates are read as midnight in Lagos time, UTC+1).
  *
  * Usage (needs a Firebase service account key with Firestore access):
@@ -75,7 +75,7 @@ const PRAYER_BOOK: Campaign = {
     '',
     '## Your team',
     '',
-    'Every team needs at least one designer and one front-end developer.',
+    'Every team needs at least one designer and one front-end developer. Sign up on the **Your Team** tab and invite teammates, who choose whether to accept. If you have no complete team when teams lock, we pair you up.',
     '',
     '## What counts as a change',
     '',
@@ -113,6 +113,7 @@ const PRAYER_BOOK: Campaign = {
   needsAppUrl: true,
   maxChanges: 8,
   allowForks: true,
+  teamsLockAt: lagosMidnight(arg('teams-lock')),
   opensAt: lagosMidnight(arg('opens')),
   closesAt: lagosMidnight(arg('closes')),
   judgingEndsAt: lagosMidnight(arg('winners')),
@@ -145,6 +146,7 @@ async function main() {
       opensAt: ts(PRAYER_BOOK.opensAt),
       closesAt: ts(PRAYER_BOOK.closesAt),
       judgingEndsAt: ts(PRAYER_BOOK.judgingEndsAt),
+      teamsLockAt: ts(PRAYER_BOOK.teamsLockAt),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: 'seed-script',

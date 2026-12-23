@@ -12,6 +12,7 @@ import {
   type Campaign,
   type CampaignStatus,
 } from '../../shared/campaigns';
+import { CampaignTeamBoard } from './CampaignTeamBoard';
 import { applyPreset, CAMPAIGN_PRESETS, type CampaignPresetId } from '../../shared/campaignPresets';
 import {
   subscribeToCampaigns,
@@ -201,6 +202,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
   const phase = draft ? campaignPhase(draft) : null;
 
   return (
+    <>
     <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
       <div className="px-5 py-4 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -374,7 +376,19 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className={`grid grid-cols-1 gap-3 ${draft.teamMode === 'team' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+                    {draft.teamMode === 'team' && (
+                      <div>
+                        <label className={labelCls} htmlFor="campaign-teams-lock">Teams lock</label>
+                        <input
+                          id="campaign-teams-lock"
+                          type="datetime-local"
+                          className={inputCls}
+                          value={isoToLocalInput(draft.teamsLockAt)}
+                          onChange={(e) => update({ teamsLockAt: localInputToIso(e.target.value) })}
+                        />
+                      </div>
+                    )}
                     <div>
                       <label className={labelCls}>Entries open</label>
                       <input
@@ -502,7 +516,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                   </div>
                   {draft.teamMode === 'team' && (
                     <p className="text-[11px] text-neutral-500">
-                      Every team needs at least one designer and one front-end developer. Everyone on it needs the entry XP and earns XP on approval.
+                      Every team needs at least one designer and one front-end developer. Students invite each other and choose whether to accept until teams lock; then you pair up whoever is left, under this editor. A day or two before entries open works well.
                     </p>
                   )}
 
@@ -728,6 +742,8 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
         </div>
       </div>
     </div>
+    {stored?.teamMode === 'team' && stored.status !== 'draft' && stored.status !== 'archived' && <CampaignTeamBoard campaign={stored} />}
+    </>
   );
 };
 
