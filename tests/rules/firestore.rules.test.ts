@@ -546,7 +546,7 @@ describe('campaigns', () => {
     await assertFails(save({ teamsLockAt: null }));
     await assertFails(save({ teamsLockAt: Timestamp.fromMillis(Date.now() + 8 * DAY) }));
     await assertSucceeds(save({ status: 'draft', teamsLockAt: null }));
-    const qualifier = { hasQualifier: true, qualifierTasks: { everyone: 'a', designer: 'b', frontend: 'c' }, qualifierClosesAt: Timestamp.fromMillis(Date.now() - 2000) };
+    const qualifier = { hasQualifier: true, qualifierTasks: { everyone: 'a', designer: 'b', frontend: 'c' }, qualifierClosesAt: Timestamp.fromMillis(TEAM.teamsLockAt.toMillis() - 1000) };
     await assertSucceeds(save(qualifier));
     await assertFails(save({ ...qualifier, qualifierClosesAt: null }));
     await assertFails(save({ ...qualifier, qualifierClosesAt: Timestamp.fromMillis(Date.now() + DAY) }));
