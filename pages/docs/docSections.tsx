@@ -167,12 +167,12 @@ export const DOC_SECTIONS: DocSection[] = [
     title: 'Campaigns',
     category: 'Challenges',
     icon: <Megaphone className="w-4 h-4" />,
-    summary: 'Campus-wide design and engineering sprints, published in the Campaign Hub. Season 1 opened with the GoUni Prayer Book Redesign.',
-    keywords: 'campaigns gouni prayer book redesign 100 xp solo duo figma google drive readme pitch rubric',
+    summary: 'Campus-wide design and engineering sprints, published in the Campaign Hub. Season 1 is the GoUni Prayer Book Redesign.',
+    keywords: 'campaigns gouni prayer book redesign 100 xp solo duo team roles designer front-end developer pull request figma google drive readme pitch rubric',
     subHeadings: [
       { id: 'campaigns-prayerbook', label: 'GoUni Prayer Book Redesign' },
       { id: 'campaigns-submission', label: 'What to Submit' },
-      { id: 'campaigns-rubric', label: '100-Point Judging Rubric' },
+      { id: 'campaigns-rubric', label: 'Judging' },
     ],
   },
   {

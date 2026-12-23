@@ -1,5 +1,4 @@
 import React from 'react';
-import { Search } from 'lucide-react';
 import { XP_VALUES as CLIENT_XP_VALUES } from '../../../shared/xpRules';
 
 /** The "campaigns" chapter of the docs (moved out of DocsPage.tsx unchanged). */
@@ -7,23 +6,23 @@ export function CampaignsChapter() {
   return (
     <>
       <p>
-        <strong>Campaigns</strong> are time-boxed campus challenges that point student engineering and UI/UX talent at real Godfrey Okoye University needs.
+        <strong>Campaigns</strong> are time-boxed campus challenges that point student engineering and UI/UX talent at real Godfrey Okoye University needs. Each one has its own brief, rubric, dates and entry rules, shown in the Campaign Hub while it is open.
       </p>
 
       <div id="campaigns-prayerbook" className="p-5 rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950/40 space-y-2 my-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Season 01 Active Campaign
+            Season 01 · Not open yet
           </span>
           <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            Unlocks at 100 XP · +{CLIENT_XP_VALUES.CAMPAIGN_SUBMISSION_APPROVED} XP on Approval
+            +{CLIENT_XP_VALUES.CAMPAIGN_SUBMISSION_APPROVED} XP each on approval
           </span>
         </div>
         <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-          The GoUni Prayer Book Redesign Campaign
+          The GoUni Prayer Book Redesign
         </h3>
         <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-          Every student at Godfrey Okoye University uses the GoUni Prayer Book for daily Angelus, morning and night prayers, campus Mass responses, and hymns. Your challenge is to redesign it into a calm, legible, offline-first mobile experience covering at least <strong>4 core screens</strong>: (1) Smart Home / Daily Routine, (2) Distraction-Free Prayer Reader, (3) Instant Search &amp; Bookmarks, and (4) Campus Chapel &amp; Chant Mode.
+          Teams improve the GoUni Prayer Book web app that already exists: finding prayers, reading them, and using the app with a poor network. Every team needs at least one designer and one front-end developer, and finishes with a working web app. The dates and full rules appear in the Campaign Hub when it opens.
         </p>
       </div>
 
@@ -31,44 +30,40 @@ export function CampaignsChapter() {
         <h3 className="text-base font-bold text-neutral-900 dark:text-white">
           How to Join &amp; What to Submit
         </h3>
+        <p className="text-xs text-neutral-600 dark:text-neutral-400">
+          Each campaign sets its own rules, so check its page first. These are the things a campaign can ask for:
+        </p>
         <ul className="list-disc list-inside space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
           <li>
-            <strong>Reach 100 XP:</strong> Complete onboarding, connect GitHub, and finish Genesis Quests 01 &amp; 02 (or ship a project) to unlock the Campaign Vault.
+            <strong>Enough XP:</strong> usually 100. In a team, everyone needs it. Finishing onboarding, connecting GitHub and doing Genesis Quests 01 &amp; 02 gets you there.
           </li>
           <li>
-            <strong>Choose Solo or Duo Team:</strong> Compete individually (<strong>Solo Designer</strong>) or pair up with one classmate (<strong>Duo Team</strong>, linking their GitHub <code className="font-mono">@username</code> or GoBoard display name).
+            <strong>Solo, duo or team:</strong> team campaigns need at least one designer and one front-end developer. One person enters for everyone, using each teammate's GoBoard <code className="font-mono">@handle</code>. You can only be on one team per campaign.
           </li>
           <li>
-            <strong>Public GitHub Repository with 80+ Word Pitch:</strong> Create a public repository whose root <code className="font-mono">README.md</code> contains a written UX pitch of <strong>at least 80 words</strong> and includes your design link.
+            <strong>A public GitHub repository</strong> whose <code className="font-mono">README.md</code> explains your work (usually at least 80 words). Campaigns that improve an existing app accept a fork of it.
           </li>
           <li>
-            <strong>Accessible Figma or Google Drive Link:</strong> Provide a public <strong>Figma</strong> prototype link or an accessible <strong>Google Drive</strong> link. To keep GoBoard fast and lightweight, all screenshots and visual assets live inside your GitHub repository, Figma file, or Google Drive folder — no screenshot uploads are required in the submission form.
+            <strong>A design link:</strong> Figma or Google Drive, open to anyone with the link.
+          </li>
+          <li>
+            <strong>Your working app:</strong> an <code className="font-mono">https</code> link the judges can open.
+          </li>
+          <li>
+            <strong>Your changes:</strong> some campaigns judge a limited number. One change is one user problem solved, in one pull request in your own repository. If you made more, choose your best ones.
           </li>
         </ul>
       </div>
 
       <div id="campaigns-rubric" className="space-y-2 pt-3">
         <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-          100-Point Judging Rubric
+          Judging
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          {[
-            ['1. UX Problem Solving & Navigation', '35 pts'],
-            ['2. Visual Craft, Typography & Accessibility', '25 pts'],
-            ['3. Figma Prototype & README Pitch Clarity', '20 pts'],
-            ['4. Verified Student Community Votes', '20 pts'],
-          ].map(([criterion, pts]) => (
-            <div
-              key={criterion}
-              className="flex items-center justify-between p-3 rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900"
-            >
-              <span className="font-medium text-neutral-800 dark:text-neutral-200">{criterion}</span>
-              <span className="font-mono font-bold text-neutral-900 dark:text-white">{pts}</span>
-            </div>
-          ))}
-        </div>
+        <p className="text-xs text-neutral-600 dark:text-neutral-400">
+          Every campaign shows its rubric, with the points for each part, before you enter. Student votes can be one of the parts.
+        </p>
         <p className="text-xs text-neutral-500">
-          Note: Firestore security rules block authors and duo partners from voting on their own campaign submissions.
+          Note: Firestore security rules block everyone on an entry from voting for it.
         </p>
       </div>
     </>

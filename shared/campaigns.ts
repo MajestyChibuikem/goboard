@@ -2,7 +2,16 @@
 // Everything here is pure so the browser, the server and the tests share one model.
 
 export type CampaignStatus = 'draft' | 'open' | 'judging' | 'closed' | 'archived';
-export type CampaignTeamMode = 'solo' | 'solo_or_duo';
+/** 'team' entries list every member with a role, and need a designer and a front-end developer. */
+export type CampaignTeamMode = 'solo' | 'solo_or_duo' | 'team';
+export const CAMPAIGN_TEAM_MODES: CampaignTeamMode[] = ['solo', 'solo_or_duo', 'team'];
+
+export const TEAM_SIZE_MIN = 2;
+export const TEAM_SIZE_MAX = 5;
+export const MAX_CHANGES_LIMIT = 30;
+
+/** Text an admin still has to fill in, e.g. {{app name}}. Blocks publishing. */
+const PLACEHOLDER_RE = /\{\{[^{}]+\}\}/;
 
 export const CAMPAIGN_STATUSES: CampaignStatus[] = ['draft', 'open', 'judging', 'closed', 'archived'];
 /** Statuses anyone can see. Drafts and archived campaigns are admin-only. */
@@ -28,6 +37,15 @@ export interface Campaign {
   linkLabel: string;
   /** Minimum words in the entry repo's README. 0 turns the check off. */
   minReadmeWords: number;
+  /** Smallest and largest team, counting the person who enters. Only used when teamMode is 'team'. */
+  minTeamSize: number;
+  maxTeamSize: number;
+  /** Ask for a link to the working web app. */
+  needsAppUrl: boolean;
+  /** Most changes judged, one pull request each. 0 = no limit, and no list is asked for. */
+  maxChanges: number;
+  /** Accept forks as entries, for campaigns that build on an existing app. */
+  allowForks: boolean;
   opensAt: string; // ISO
   closesAt: string; // ISO
   judgingEndsAt: string; // ISO
@@ -139,6 +157,17 @@ export function validateCampaign(c: Campaign): string[] {
   if (!Number.isInteger(c.minReadmeWords) || c.minReadmeWords < 0 || c.minReadmeWords > 2000) {
     errors.push('README words must be a whole number from 0 to 2,000.');
   }
+  if (c.teamMode === 'team') {
+    const sizes = [c.minTeamSize, c.maxTeamSize];
+    if (sizes.some((n) => !Number.isInteger(n) || n < TEAM_SIZE_MIN || n > TEAM_SIZE_MAX)) {
+      errors.push(`Teams must have ${TEAM_SIZE_MIN} to ${TEAM_SIZE_MAX} people.`);
+    } else if (c.minTeamSize > c.maxTeamSize) {
+      errors.push('The smallest team size is larger than the largest.');
+    }
+  }
+  if (!Number.isInteger(c.maxChanges) || c.maxChanges < 0 || c.maxChanges > MAX_CHANGES_LIMIT) {
+    errors.push(`The change limit must be a whole number from 0 to ${MAX_CHANGES_LIMIT}.`);
+  }
   if (c.rubric.length > 12) errors.push('Use 12 rubric lines at most.');
   if (c.rubric.some((r) => !r.label.trim() || !Number.isFinite(r.points) || r.points < 0)) {
     errors.push('Every rubric line needs a label and points of 0 or more.');
@@ -156,6 +185,9 @@ export function validateCampaign(c: Campaign): string[] {
       if (judging < closes) errors.push('The winners date must be on or after the close date.');
     }
     if (!c.briefMarkdown.trim()) errors.push('Write the brief before publishing.');
+    const texts = [c.title, c.tagline, c.briefMarkdown, c.linkLabel, ...c.rubric.map((x) => x.label), ...c.rewards];
+    const left = texts.map((t) => t.match(PLACEHOLDER_RE)?.[0]).find(Boolean);
+    if (left) errors.push(`Fill in ${left} before publishing.`);
   }
   return errors;
 }
@@ -174,6 +206,11 @@ export function emptyCampaign(season = 1): Campaign {
     teamMode: 'solo_or_duo',
     linkLabel: 'Figma or Google Drive link',
     minReadmeWords: 80,
+    minTeamSize: 2,
+    maxTeamSize: 3,
+    needsAppUrl: false,
+    maxChanges: 0,
+    allowForks: false,
     opensAt: '',
     closesAt: '',
     judgingEndsAt: '',
@@ -208,9 +245,15 @@ export function campaignFromData(id: string, d: Record<string, any>): Campaign {
       : [],
     rewards: Array.isArray(d.rewards) ? d.rewards.filter((r: any) => typeof r === 'string') : [],
     minXp: Number.isFinite(Number(d.minXp)) ? Number(d.minXp) : base.minXp,
-    teamMode: d.teamMode === 'solo' ? 'solo' : 'solo_or_duo',
+    teamMode: CAMPAIGN_TEAM_MODES.includes(d.teamMode) ? (d.teamMode as CampaignTeamMode) : 'solo_or_duo',
     linkLabel: String(d.linkLabel || base.linkLabel),
     minReadmeWords: Number.isFinite(Number(d.minReadmeWords)) ? Number(d.minReadmeWords) : base.minReadmeWords,
+    // Campaigns saved before team entries existed don't have these.
+    minTeamSize: Number.isInteger(d.minTeamSize) ? d.minTeamSize : base.minTeamSize,
+    maxTeamSize: Number.isInteger(d.maxTeamSize) ? d.maxTeamSize : base.maxTeamSize,
+    needsAppUrl: d.needsAppUrl === true,
+    maxChanges: Number.isInteger(d.maxChanges) ? d.maxChanges : base.maxChanges,
+    allowForks: d.allowForks === true,
     opensAt: toIso(d.opensAt),
     closesAt: toIso(d.closesAt),
     judgingEndsAt: toIso(d.judgingEndsAt),

@@ -1,11 +1,12 @@
 /**
  * One-time setup for the campaign editor:
- *  1. Creates campaigns/prayer_book_s1 from the Prayer Book brief that used to be
- *     hard-coded in the Campaign Hub (skipped if it already exists).
+ *  1. Creates campaigns/prayer_book_s1 with the Prayer Book brief (skipped if it
+ *     already exists).
  *  2. Gives any older submission without a campaignId the Prayer Book's id.
  *
  * By default the campaign is created as a DRAFT: open the admin Campaigns tab, set its
- * dates, and publish it. To publish straight away, pass all three dates:
+ * dates, fill in the {{link to the code}} in its brief, and publish it. Once the brief
+ * below has that link, you can publish straight away by passing all three dates:
  *   --open --opens=2026-12-08 --closes=2026-12-29 --winners=2027-01-05
  * (dates are read as midnight in Lagos time, UTC+1).
  *
@@ -57,36 +58,61 @@ const PRAYER_BOOK: Campaign = {
   slug: LEGACY_ID,
   season: 1,
   title: 'The GoUni Prayer Book Redesign',
-  tagline: 'Reimagine the GoUni Prayer Book as a calm, distraction-free mobile app. Compete solo or as a duo.',
+  tagline: 'Make the GoUni Prayer Book web app calmer and easier to use. Compete in a team.',
   briefMarkdown: [
-    '## Target app: the GoUni Prayer Book',
+    '## The app: the GoUni Prayer Book',
     '',
-    'Every student at Godfrey Okoye University uses the GoUni Prayer Book for the daily Angelus, morning and night prayers, campus Mass responses and hymns. Your challenge is to redesign it into a calm, legible, offline-first mobile experience that students genuinely love opening every day.',
+    'Students at Godfrey Okoye University use the GoUni Prayer Book for the daily Angelus, morning and night prayers, campus Mass responses and hymns. Your challenge is to make the web app calm, readable and quick to use.',
     '',
-    '## Required screens (at least 4)',
+    'You are improving the app that exists, not building a new one. Start from its code: {{link to the code}}',
     '',
-    '1. **Smart home / daily routine:** a quick-launch card based on the time of day (Morning Prayer, 12pm Angelus, Night Prayer).',
-    '2. **Distraction-free prayer reader:** high-contrast type, font-size controls, a dark mode, and response highlighting (Leader vs. All).',
-    '3. **Instant search and bookmarks:** fast filtering across prayers, novenas, hymns and the Order of Mass.',
-    '4. **Campus chapel and audio mode:** an optional liturgical calendar or audio accompaniment view.',
+    '## Places to look for problems',
+    '',
+    '- **Finding the right prayer:** can a student get to the 12pm Angelus in a few seconds?',
+    '- **Reading:** text size, contrast, dark mode, and telling Leader and All apart.',
+    '- **Search and bookmarks:** prayers, novenas, hymns and the Order of Mass.',
+    '- **Poor network:** what happens in a chapel with no signal?',
+    '',
+    '## Your team',
+    '',
+    'Every team needs at least one designer and one front-end developer.',
+    '',
+    '## What counts as a change',
+    '',
+    'One change is **one user problem solved, in one pull request**. There is a limit on how many are judged, shown with the entry rules. If you make more, choose your best ones.',
+    '',
+    'Say in each pull request what the problem was and how you solved it, with before and after screenshots.',
+    '',
+    '## Off limits',
+    '',
+    '- Changing the wording of the prayers',
+    '- Changing the backend or the data',
+    '- Switching to a different framework',
     '',
     '## How to enter',
     '',
-    'Create a public GitHub repository with your written pitch (at least 80 words in `README.md`) and a link to your Figma prototype. Put your mockups, before/after comparisons and design rationale in the README or Figma; nothing needs uploading to GoBoard.',
-    '',
-    'Whether your repo holds only the pitch or real frontend code, every entry is judged on the rubric below. There is no bonus for code.',
+    '1. Fork the code and open your pull requests **in your own fork**.',
+    '2. Put your app online so the judges can use it.',
+    '3. Explain your approach in `README.md`.',
+    '4. Enter with your fork, your working app, your Figma link and your pull requests.',
   ].join('\n'),
   rubric: [
-    { label: 'UX problem solving and navigation', points: 35 },
-    { label: 'Visual craft, typography and accessibility', points: 25 },
-    { label: 'Figma prototype and README pitch clarity', points: 20 },
-    { label: 'Verified student community votes', points: 20 },
+    { label: 'Solves real user problems', points: 30 },
+    { label: 'Design and accessibility', points: 25 },
+    { label: 'Works well: code quality, speed and phones', points: 25 },
+    { label: 'README and pull requests explain the changes', points: 10 },
+    { label: 'Student votes', points: 10 },
   ],
   rewards: [],
   minXp: 100,
-  teamMode: 'solo_or_duo',
-  linkLabel: 'Figma or Google Drive link',
+  teamMode: 'team',
+  minTeamSize: 2,
+  maxTeamSize: 3,
+  linkLabel: 'Figma link',
   minReadmeWords: 80,
+  needsAppUrl: true,
+  maxChanges: 8,
+  allowForks: true,
   opensAt: lagosMidnight(arg('opens')),
   closesAt: lagosMidnight(arg('closes')),
   judgingEndsAt: lagosMidnight(arg('winners')),

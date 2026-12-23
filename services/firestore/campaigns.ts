@@ -32,7 +32,9 @@ import { db } from '../firestoreDb';
 import { approveCampaignSubmissionOnServer } from '../xpClient';
 import { CampaignSubmission } from '../../types';
 import { cleanOldFirebaseUrl } from '../utils';
+import { checkTeam, isCampaignRole, isHttpsUrl, isPullRequestUrl, type CampaignRole } from '../../shared/campaignTeams';
 import { createNotification, findUserByDisplayName } from './notifications';
+import { resolveProfileUid } from './profiles';
 import {
   campaignSubmissionsCol,
   campaignsCol,
@@ -154,17 +156,26 @@ export async function deleteCampaign(campaign: Campaign, opts: { withEntries: bo
 
 function campaignSubmissionFromDoc(docSnap: any): CampaignSubmission {
   const d = docSnap.data();
+  const teamSize = d.teamSize === 'team' || d.teamSize === 'duo' ? d.teamSize : 'solo';
+  const memberUids: string[] = teamSize === 'team' && Array.isArray(d.memberUids) ? d.memberUids : [];
   return {
     id: docSnap.id,
     campaignId: d.campaignId || LEGACY_CAMPAIGN_ID,
     authorUid: d.authorUid || '',
     displayName: d.displayName || 'Student',
     authorPhotoURL: cleanOldFirebaseUrl(d.authorPhotoURL) || null,
-    teamSize: d.teamSize === 'duo' ? 'duo' : 'solo',
+    teamSize,
+    members: memberUids.map((uid) => ({
+      uid,
+      name: String(d.memberNames?.[uid] || 'Student'),
+      role: isCampaignRole(d.memberRoles?.[uid]) ? d.memberRoles[uid] : 'other',
+    })),
     partnerUsername: d.partnerUsername || null,
     partnerUid: d.partnerUid || null,
     repoUrl: d.repoUrl || '',
     figmaUrl: d.figmaUrl || '',
+    appUrl: typeof d.appUrl === 'string' && isHttpsUrl(d.appUrl) ? d.appUrl : null,
+    changeUrls: Array.isArray(d.changeUrls) ? d.changeUrls.filter(isPullRequestUrl) : [],
     pitchSummary: d.pitchSummary || '',
     screenshots: Array.isArray(d.screenshots)
       ? (d.screenshots.map(cleanOldFirebaseUrl).filter(Boolean) as string[])
@@ -179,6 +190,39 @@ function campaignSubmissionFromDoc(docSnap: any): CampaignSubmission {
   };
 }
 
+export interface TeammateInput {
+  handle: string;
+  role: CampaignRole;
+}
+
+/**
+ * Finds each teammate's account and checks the team can enter. Everyone needs the
+ * campaign's entry XP, not only the person filling in the form.
+ */
+async function resolveTeam(
+  campaign: Campaign,
+  author: { uid: string; name: string; role: CampaignRole },
+  teammates: TeammateInput[]
+): Promise<Array<{ uid: string; name: string; role: CampaignRole }>> {
+  const others = await Promise.all(
+    teammates.map(async ({ handle, role }) => {
+      const key = handle.trim().replace(/^@/, '').toLowerCase();
+      const uid = key ? await resolveProfileUid(key) : null;
+      const snap = uid ? await getDoc(doc(usersCol, uid)) : null;
+      if (!uid || !snap?.exists()) throw new Error(`No GoBoard student has the handle @${key}.`);
+      const xp = Number(snap.data().xp) || 0;
+      if (xp < campaign.minXp) {
+        throw new Error(`@${key} has ${xp} XP. Everyone on the team needs at least ${campaign.minXp}.`);
+      }
+      return { uid, name: `@${key}`, role };
+    })
+  );
+  const members = [author, ...others];
+  const problem = checkTeam(members, campaign);
+  if (problem) throw new Error(problem);
+  return members;
+}
+
 export async function submitCampaignDesign(params: {
   campaign: Campaign;
   authorUid: string;
@@ -186,8 +230,14 @@ export async function submitCampaignDesign(params: {
   authorPhotoURL?: string | null;
   teamSize: 'solo' | 'duo';
   partnerUsername?: string;
+  /** For 'team' campaigns: what the person entering is called and does, and their teammates. */
+  authorHandle?: string | null;
+  authorRole?: CampaignRole;
+  teammates?: TeammateInput[];
   repoUrl: string;
   figmaUrl: string;
+  appUrl?: string;
+  changeUrls?: string[];
   pitchSummary: string;
   screenshotFiles?: File[];
 }): Promise<string> {
@@ -198,13 +248,36 @@ export async function submitCampaignDesign(params: {
     where('authorUid', '==', params.authorUid),
     where('campaignId', '==', campaign.id)
   );
-  const existingSnap = await getDocs(existingQ);
-  const activeExisting = existingSnap.docs.find(
-    (d) => d.data().status === 'pending' || d.data().status === 'approved' || d.data().status === 'winner'
+  const isTeam = campaign.teamMode === 'team';
+  const [existingSnap, asMember] = await Promise.all([
+    getDocs(existingQ),
+    isTeam
+      ? getDocs(query(campaignSubmissionsCol, where('memberUids', 'array-contains', params.authorUid)))
+      : Promise.resolve(null),
+  ]);
+  const activeExisting = [...existingSnap.docs, ...(asMember?.docs || [])].find(
+    (d) =>
+      d.data().campaignId === campaign.id &&
+      (d.data().status === 'pending' || d.data().status === 'approved' || d.data().status === 'winner')
   );
   if (activeExisting) {
-    throw new Error(`You already have an active entry for ${campaign.title}.`);
+    throw new Error(
+      activeExisting.data().authorUid === params.authorUid
+        ? `You already have an active entry for ${campaign.title}.`
+        : `You're already on a team for ${campaign.title}.`
+    );
   }
+  const members = isTeam
+    ? await resolveTeam(
+        campaign,
+        {
+          uid: params.authorUid,
+          name: params.authorHandle ? `@${params.authorHandle}` : params.displayName,
+          role: params.authorRole || 'other',
+        },
+        params.teammates || []
+      )
+    : [];
 
   // Upload screenshots to Cloudinary if provided
   const uploadedUrls: string[] = [];
@@ -215,7 +288,7 @@ export async function submitCampaignDesign(params: {
     }
   }
 
-  const teamSize = campaign.teamMode === 'solo' ? 'solo' : params.teamSize;
+  const teamSize = isTeam ? 'team' : campaign.teamMode === 'solo' ? 'solo' : params.teamSize;
 
   // Resolve partnerUid if duo
   let partnerUid: string | null = null;
@@ -249,6 +322,14 @@ export async function submitCampaignDesign(params: {
     partnerUid: teamSize === 'duo' ? partnerUid : null,
     repoUrl: params.repoUrl.trim(),
     figmaUrl: params.figmaUrl.trim(),
+    // Left out unless the campaign uses them, so older kinds of entry look as they did.
+    ...(isTeam && {
+      memberUids: members.map((m) => m.uid),
+      memberRoles: Object.fromEntries(members.map((m) => [m.uid, m.role])),
+      memberNames: Object.fromEntries(members.map((m) => [m.uid, m.name])),
+    }),
+    ...(campaign.needsAppUrl && { appUrl: (params.appUrl || '').trim() }),
+    ...(campaign.maxChanges > 0 && { changeUrls: params.changeUrls || [] }),
     pitchSummary: params.pitchSummary.trim(),
     screenshots: uploadedUrls,
     likes: 0,
@@ -287,13 +368,14 @@ export function subscribeToCampaignSubmissions(
   // listeners are only charged for documents that change, a query re-reads them all.
   const withOwn = filterStatus === 'approved_or_winner' && !!currentUserId;
   let publicItems: CampaignSubmission[] | null = null;
-  let ownItems: CampaignSubmission[] = [];
+  // Entries this student sent in, and team entries they're on.
+  const own: Record<'authorUid' | 'memberUids', CampaignSubmission[]> = { authorUid: [], memberUids: [] };
 
   const emit = () => {
     if (publicItems === null) return;
     const items = [...publicItems];
-    for (const own of ownItems) {
-      if (inCampaign(own) && !items.some((x) => x.id === own.id)) items.push(own);
+    for (const mine of [...own.authorUid, ...own.memberUids]) {
+      if (inCampaign(mine) && !items.some((x) => x.id === mine.id)) items.push(mine);
     }
     items.sort((a, b) => {
       if (a.status === 'winner' && b.status !== 'winner') return -1;
@@ -316,22 +398,22 @@ export function subscribeToCampaignSubmissions(
     }
   );
 
-  const unsubOwn = withOwn
-    ? onSnapshot(
-        query(campaignSubmissionsCol, where('authorUid', '==', currentUserId)),
-        (snap) => {
-          ownItems = snap.docs.map(campaignSubmissionFromDoc);
-          emit();
-        },
-        () => {
-          // Own entries are a nice-to-have; the public list still shows
-        }
-      )
-    : null;
+  const listenOwn = (field: 'authorUid' | 'memberUids') =>
+    onSnapshot(
+      query(campaignSubmissionsCol, where(field, field === 'authorUid' ? '==' : 'array-contains', currentUserId)),
+      (snap) => {
+        own[field] = snap.docs.map(campaignSubmissionFromDoc);
+        emit();
+      },
+      () => {
+        // Own entries are a nice-to-have; the public list still shows
+      }
+    );
+  const unsubOwn = withOwn ? [listenOwn('authorUid'), listenOwn('memberUids')] : [];
 
   const unsub = () => {
     unsubPublic();
-    unsubOwn?.();
+    unsubOwn.forEach((stop) => stop());
   };
 
   return unsub;
@@ -346,7 +428,8 @@ export async function toggleCampaignSubmissionVote(
     const snap = await tx.get(subRef);
     if (!snap.exists()) throw new Error('Submission not found');
     const data = snap.data();
-    if (data.authorUid === userId || (data.partnerUid && data.partnerUid === userId)) {
+    const team: string[] = Array.isArray(data.memberUids) ? data.memberUids : [];
+    if (data.authorUid === userId || (data.partnerUid && data.partnerUid === userId) || team.includes(userId)) {
       throw new Error('You cannot vote for your own campaign submission.');
     }
     const votedUserIds: string[] = Array.isArray(data.votedUserIds) ? data.votedUserIds : [];
@@ -369,6 +452,11 @@ export async function toggleCampaignSubmissionVote(
   });
 }
 
+/** Who hears about a decision on an entry: the person who sent it in and their team. */
+const entryRecipients = (data: any): string[] => [
+  ...new Set<string>([data.authorUid, ...(data.teamSize === 'team' && Array.isArray(data.memberUids) ? data.memberUids : [])]),
+].filter(Boolean);
+
 export async function approveCampaignSubmission(
   submissionId: string,
   adminUid: string
@@ -381,10 +469,10 @@ export async function approveCampaignSubmission(
   await approveCampaignSubmissionOnServer(submissionId);
   const title = await campaignTitleFor(data.campaignId);
 
-  if (data.authorUid) {
+  for (const userId of entryRecipients(data)) {
     await createNotification({
       type: 'campaign_approved',
-      userId: data.authorUid,
+      userId,
       triggerUid: adminUid,
       triggerDisplayName: 'GoBoard Campaign',
       projectId: submissionId,
@@ -415,10 +503,10 @@ export async function rejectCampaignSubmission(
     reviewedBy: adminUid,
   });
 
-  if (data.authorUid) {
+  for (const userId of entryRecipients(data)) {
     await createNotification({
       type: 'campaign_rejected',
-      userId: data.authorUid,
+      userId,
       triggerUid: adminUid,
       triggerDisplayName: 'GoBoard Campaign',
       projectId: submissionId,

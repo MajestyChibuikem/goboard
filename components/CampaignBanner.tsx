@@ -4,6 +4,7 @@ import { m as motion, AnimatePresence } from 'framer-motion';
 import { CampaignConfig, Project } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { campaignPhase, rubricTotal, type Campaign } from '../shared/campaigns';
+import { teamRuleShort } from '../shared/campaignTeams';
 import { CampaignCountdown, PHASE_LABEL, useNow } from './CampaignCountdown';
 import {
   ChevronRight,
@@ -545,7 +546,7 @@ export const CampaignBanner: React.FC<CampaignBannerProps> = ({
                             <div className="flex items-center justify-between text-xs font-semibold text-neutral-900 dark:text-white pb-1 border-b border-neutral-200/70 dark:border-neutral-800">
                               <span>{rubricTotal(campaign.rubric)}-Point Rubric</span>
                               <span className="text-[11px] font-normal text-neutral-500">
-                                {campaign.teamMode === 'solo' ? 'Solo only' : 'Solo or Duo'}
+                                {teamRuleShort(campaign)}
                               </span>
                             </div>
                             <div className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">

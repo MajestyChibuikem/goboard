@@ -1,5 +1,6 @@
 import React from 'react';
 import { rubricTotal, type Campaign } from '../../shared/campaigns';
+import { teamRuleText } from '../../shared/campaignTeams';
 import { CampaignCountdown, PHASE_LABEL } from '../CampaignCountdown';
 import { SimpleMarkdown } from '../SimpleMarkdown';
 import {
@@ -9,6 +10,8 @@ import {
   Trophy,
   Award,
   Users,
+  GitPullRequest,
+  Globe,
 } from 'lucide-react';
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
@@ -78,7 +81,9 @@ export function TrackerTab({ hub, campaign }: { hub: CampaignHub; campaign: Camp
               )}
 
               <div className="p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 text-xs text-neutral-600 dark:text-neutral-400 space-y-1">
-                <div className="flex items-center gap-2"><Users className="w-3.5 h-3.5" /> {campaign.teamMode === 'solo' ? 'Solo entries only' : 'Enter solo or as a duo'}</div>
+                <div className="flex items-center gap-2"><Users className="w-3.5 h-3.5 shrink-0" /> {teamRuleText(campaign)}</div>
+                {campaign.maxChanges > 0 && <div className="flex items-center gap-2"><GitPullRequest className="w-3.5 h-3.5 shrink-0" /> Up to {campaign.maxChanges} changes judged, one pull request each</div>}
+                {campaign.needsAppUrl && <div className="flex items-center gap-2"><Globe className="w-3.5 h-3.5 shrink-0" /> Your app must be online for the judges</div>}
                 {campaign.opensAt && <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5" /> Opens {new Date(campaign.opensAt).toLocaleString()}</div>}
                 {campaign.closesAt && <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5" /> Closes {new Date(campaign.closesAt).toLocaleString()}</div>}
                 {campaign.judgingEndsAt && <div className="flex items-center gap-2"><Trophy className="w-3.5 h-3.5" /> Winners by {new Date(campaign.judgingEndsAt).toLocaleDateString()}</div>}

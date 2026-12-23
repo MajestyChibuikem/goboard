@@ -6,9 +6,13 @@ import {
   rubricTotal,
   slugifyCampaign,
   validateCampaign,
+  MAX_CHANGES_LIMIT,
+  TEAM_SIZE_MAX,
+  TEAM_SIZE_MIN,
   type Campaign,
   type CampaignStatus,
 } from '../../shared/campaigns';
+import { applyPreset, CAMPAIGN_PRESETS, type CampaignPresetId } from '../../shared/campaignPresets';
 import {
   subscribeToCampaigns,
   saveCampaign,
@@ -118,6 +122,13 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
       if (isNew && !slugTouched && patch.title !== undefined) next.slug = slugifyCampaign(patch.title);
       return next;
     });
+
+  const usePreset = (id: CampaignPresetId) => {
+    if (!draft) return;
+    const written = draft.briefMarkdown.trim() || draft.rubric.length > 0;
+    if (written && !window.confirm('Replace the brief, rubric and entry rules with this preset? The title, dates and rewards stay.')) return;
+    setDraft(applyPreset(draft, id));
+  };
 
   const save = async () => {
     if (!draft || !profile) return;
@@ -295,6 +306,27 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {draft.status === 'draft' && (
+                    <div>
+                      <div className={labelCls}>Start from a preset</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {CAMPAIGN_PRESETS.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => usePreset(p.id)}
+                            className="p-3 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-neutral-400 dark:hover:border-neutral-500 text-left cursor-pointer"
+                          >
+                            <div className="text-xs font-bold text-neutral-900 dark:text-white">{p.name}</div>
+                            <div className="mt-0.5 text-[11px] text-neutral-500">{p.summary}</div>
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-neutral-500">
+                        Fills in the brief, rubric and entry rules for you to edit. Replace anything in {'{{double braces}}'} before publishing.
+                      </p>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div className="sm:col-span-3">
                       <label className={labelCls}>Title</label>
@@ -392,6 +424,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                       >
                         <option value="solo_or_duo">Solo or duo</option>
                         <option value="solo">Solo only</option>
+                        <option value="team">Teams with roles</option>
                       </select>
                     </div>
                     <div>
@@ -414,6 +447,64 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                       />
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    {draft.teamMode === 'team' && (
+                      <>
+                        <div>
+                          <label className={labelCls} htmlFor="campaign-min-team">Smallest team</label>
+                          <input
+                            id="campaign-min-team"
+                            type="number"
+                            min={TEAM_SIZE_MIN}
+                            max={TEAM_SIZE_MAX}
+                            className={inputCls}
+                            value={draft.minTeamSize}
+                            onChange={(e) => update({ minTeamSize: Math.floor(Number(e.target.value) || 0) })}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelCls} htmlFor="campaign-max-team">Largest team</label>
+                          <input
+                            id="campaign-max-team"
+                            type="number"
+                            min={TEAM_SIZE_MIN}
+                            max={TEAM_SIZE_MAX}
+                            className={inputCls}
+                            value={draft.maxTeamSize}
+                            onChange={(e) => update({ maxTeamSize: Math.floor(Number(e.target.value) || 0) })}
+                          />
+                        </div>
+                      </>
+                    )}
+                    <div>
+                      <label className={labelCls} htmlFor="campaign-max-changes">Changes judged (0 = off)</label>
+                      <input
+                        id="campaign-max-changes"
+                        type="number"
+                        min={0}
+                        max={MAX_CHANGES_LIMIT}
+                        className={inputCls}
+                        value={draft.maxChanges}
+                        onChange={(e) => update({ maxChanges: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-neutral-700 dark:text-neutral-300">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={draft.needsAppUrl} onChange={(e) => update({ needsAppUrl: e.target.checked })} />
+                      Ask for a link to the working app
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={draft.allowForks} onChange={(e) => update({ allowForks: e.target.checked })} />
+                      Accept forks (for improving an existing app)
+                    </label>
+                  </div>
+                  {draft.teamMode === 'team' && (
+                    <p className="text-[11px] text-neutral-500">
+                      Every team needs at least one designer and one front-end developer. Everyone on it needs the entry XP and earns XP on approval.
+                    </p>
+                  )}
 
                   {/* Rubric */}
                   <div className="space-y-2">
@@ -441,7 +532,8 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                         <input
                           type="number"
                           min={0}
-                          className={`${inputCls} w-24`}
+                          className={inputCls}
+                          style={{ width: '6rem', flexShrink: 0 }}
                           value={r.points}
                           onChange={(e) =>
                             update({

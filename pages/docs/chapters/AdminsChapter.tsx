@@ -13,8 +13,8 @@ export function AdminsChapter() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-4">
         {[
           [
-            '1. Prayer Book Campaign (design-campaign)',
-            'Inspect submitted GitHub repositories, 80-word README pitches, and Figma/Google Drive links. Approve entries (+50 XP), reject with revision feedback, or mark winners.',
+            '1. Campaigns (design-campaign)',
+            'Create a campaign from a preset (Redesign an existing app, Design only, or Build from scratch), edit it, set its dates and publish it. Then inspect entries: repository, design link, working app, team and pull requests. Approve entries (+50 XP for everyone on them), reject with revision feedback, or mark winners.',
           ],
           [
             '2. Student ID Verification (id-verification)',
@@ -51,7 +51,7 @@ export function AdminsChapter() {
         <ol className="list-decimal list-inside space-y-1 text-xs">
           <li>Clear the <strong>Project Queue</strong> and <strong>Literature Queue</strong> so students receive their approval XP within 24 hours.</li>
           <li>Review any pending uploads in <strong>Student ID Verification</strong>.</li>
-          <li>Check <strong>Prayer Book Campaign</strong> submissions for valid GitHub and Figma/Google Drive links.</li>
+          <li>Check <strong>Campaigns</strong> for new entries, and open each link before approving.</li>
           <li>Spot-check the <strong>XP History &amp; Audit</strong> feed and run <em>Reconcile All Users</em> if any student reports a network sync hiccup.</li>
         </ol>
       </Callout>

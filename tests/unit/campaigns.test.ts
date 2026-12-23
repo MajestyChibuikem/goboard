@@ -113,6 +113,35 @@ describe('validateCampaign', () => {
   });
 });
 
+describe('team and change settings', () => {
+  it('checks team sizes only for team campaigns', () => {
+    expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 2, maxTeamSize: 3 }))).toEqual([]);
+    expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 1 })).join(' ')).toMatch(/2 to 5 people/);
+    expect(validateCampaign(make({ teamMode: 'team', maxTeamSize: 6 })).join(' ')).toMatch(/2 to 5 people/);
+    expect(validateCampaign(make({ teamMode: 'team', minTeamSize: 4, maxTeamSize: 3 })).join(' ')).toMatch(/larger/);
+    expect(validateCampaign(make({ teamMode: 'solo', minTeamSize: 0 }))).toEqual([]);
+  });
+
+  it('keeps the change limit within range', () => {
+    expect(validateCampaign(make({ maxChanges: 8 }))).toEqual([]);
+    for (const maxChanges of [-1, 1.5, 31]) expect(validateCampaign(make({ maxChanges }))).not.toEqual([]);
+  });
+
+  it('blocks publishing while text still has to be filled in', () => {
+    const c = make({ briefMarkdown: 'Start from {{link to the code}}' });
+    expect(validateCampaign(c).join(' ')).toContain('{{link to the code}}');
+    expect(validateCampaign({ ...c, status: 'draft' })).toEqual([]);
+    expect(validateCampaign(make({ tagline: 'Fix {{app name}}' }))).not.toEqual([]);
+  });
+
+  it('reads campaigns saved before these settings existed', () => {
+    const old = campaignFromData('x', { title: 'T', teamMode: 'solo_or_duo' });
+    expect(old).toMatchObject({ teamMode: 'solo_or_duo', needsAppUrl: false, maxChanges: 0, allowForks: false });
+    const team = campaignFromData('y', { teamMode: 'team', minTeamSize: 2, maxTeamSize: 4, needsAppUrl: true, maxChanges: 8, allowForks: true });
+    expect(team).toMatchObject({ teamMode: 'team', maxTeamSize: 4, needsAppUrl: true, maxChanges: 8, allowForks: true });
+  });
+});
+
 describe('helpers', () => {
   it('slugifies titles', () => {
     expect(slugifyCampaign('  Break Build: Café Edition! ')).toBe('break-build-cafe-edition');

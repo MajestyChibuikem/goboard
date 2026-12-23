@@ -10,10 +10,11 @@ import {
 } from 'lucide-react';
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
+import { TeamFields } from './TeamFields';
 
 /** Part of the campaign window (moved out of CampaignHubModal.tsx unchanged). */
 export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaign }) {
-  const { figmaUrl, formError, handleSubmitCampaignDesign, handleValidateRepo, isCampaignUnlocked, now, partnerUsername, phase, pitchSummary, profile, repoUrl, repoValidationInfo, setActiveTab, setFigmaUrl, setPartnerUsername, setPitchSummary, setRepoUrl, setRepoValidationInfo, setTeamSize, submittingDesign, teamSize, validatingRepo, winners } = hub;
+  const { figmaUrl, formError, handleSubmitCampaignDesign, handleValidateRepo, isCampaignUnlocked, now, partnerUsername, phase, pitchSummary, profile, repoUrl, repoValidationInfo, setActiveTab, setFigmaUrl, setPartnerUsername, setPitchSummary, setRepoUrl, setRepoValidationInfo, setTeamSize, submittingDesign, teamSize, validatingRepo, winners, myRole, setMyRole, teammates, setTeammates, appUrl, setAppUrl, changesText, setChangesText } = hub;
 
   return (
     <div>
@@ -47,7 +48,7 @@ export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campa
           <div>
             <h3 className="text-lg font-extrabold text-neutral-900 dark:text-white">Enter {campaign.title}</h3>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Create a public GitHub repository
+              {campaign.allowForks ? 'Fork the app’s repository, or use a public one of your own,' : 'Create a public GitHub repository'}
               {campaign.minReadmeWords > 0 ? (
                 <>
                   {' '}with your written pitch (at least {campaign.minReadmeWords} words in <code className="font-mono">README.md</code>)
@@ -113,6 +114,17 @@ export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campa
             </div>
           )}
 
+          {campaign.teamMode === 'team' && (
+            <TeamFields
+              campaign={campaign}
+              myName={profile?.handle ? `@${profile.handle}` : profile?.displayName || 'You'}
+              myRole={myRole}
+              setMyRole={setMyRole}
+              teammates={teammates}
+              setTeammates={setTeammates}
+            />
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
@@ -155,7 +167,7 @@ export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campa
               ) : (
                 <span>
                   Check that your repo is public
-                  {campaign.minReadmeWords > 0 ? ` and has a ${campaign.minReadmeWords}+ word README` : ''}.
+                  {campaign.minReadmeWords > 0 ? ` and its README has at least ${campaign.minReadmeWords} words` : ''}.
                 </span>
               )}
             </div>
@@ -168,6 +180,41 @@ export function UploadTab({ hub, campaign }: { hub: CampaignHub; campaign: Campa
               {validatingRepo ? 'Checking...' : 'Verify Repo'}
             </button>
           </div>
+
+          {campaign.needsAppUrl && (
+            <div>
+              <label htmlFor="campaign-app-url" className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Link to your working app
+              </label>
+              <input
+                id="campaign-app-url"
+                type="url"
+                value={appUrl}
+                onChange={(e) => setAppUrl(e.target.value)}
+                placeholder="https://your-app.vercel.app"
+                className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
+              />
+            </div>
+          )}
+
+          {campaign.maxChanges > 0 && (
+            <div>
+              <label htmlFor="campaign-changes" className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Pull requests to judge (up to {campaign.maxChanges}, one per line)
+              </label>
+              <textarea
+                id="campaign-changes"
+                rows={4}
+                value={changesText}
+                onChange={(e) => setChangesText(e.target.value)}
+                placeholder="https://github.com/username/my-entry/pull/1"
+                className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
+              />
+              <p className="mt-1 text-[11px] text-neutral-500">
+                One change is one user problem solved, in one pull request in your own repository.
+              </p>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">

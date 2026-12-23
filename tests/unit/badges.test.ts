@@ -166,6 +166,17 @@ describe('syncBadges', () => {
     expect(db.data.users.alice.badges).toHaveLength(6);
   });
 
+  it('gives everyone on a winning team the campaign badges, not only the person who entered', async () => {
+    const db = fakeDb({
+      ...base,
+      campaignSubmissions: { s1: { authorUid: 'alice', memberUids: ['alice', 'bob'], status: 'winner' } },
+    });
+    const before = await syncBadges(fakeDb(base), 'bob');
+    const extra = (await syncBadges(db, 'bob')).filter((id) => !before.includes(id));
+    expect(extra.length).toBeGreaterThan(0);
+    expect(await syncBadges(db, 'alice')).toEqual(expect.arrayContaining(extra));
+  });
+
   it('does not award Pioneer below the threshold or without a known level', async () => {
     const db = fakeDb({
       ...base,

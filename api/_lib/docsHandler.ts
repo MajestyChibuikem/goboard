@@ -1,4 +1,5 @@
 import { campaignFromData, campaignPhase, pickActiveCampaign, PUBLIC_CAMPAIGN_STATUSES } from '../../shared/campaigns.js';
+import { teamRuleText } from '../../shared/campaignTeams.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -102,7 +103,11 @@ async function loadActiveCampaign() {
       closesAt: active.closesAt || null,
       winnersBy: active.judgingEndsAt || null,
       unlockThresholdXp: active.minXp,
-      teamSizesAllowed: active.teamMode === 'solo' ? ['solo'] : ['solo', 'duo'],
+      teamSizesAllowed: active.teamMode === 'team' ? ['team'] : active.teamMode === 'solo' ? ['solo'] : ['solo', 'duo'],
+      teamRule: teamRuleText(active),
+      needsWorkingApp: active.needsAppUrl,
+      maxChangesJudged: active.maxChanges || null,
+      forksAllowed: active.allowForks,
       readmeMinWords: active.minReadmeWords,
       rubric: active.rubric,
       rewards: active.rewards,
