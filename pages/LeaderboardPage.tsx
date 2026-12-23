@@ -230,51 +230,62 @@ const Row: React.FC<{ entry: LeaderboardEntry; position: number; score: number; 
   score,
   isMe,
   isPioneer,
-}) => (
-  <li>
-    <Link
-      to={`/u/${entry.handle || entry.uid}`}
-      className={`flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors ${
-        isMe ? 'bg-amber-50/70 dark:bg-amber-950/20' : ''
-      }`}
-    >
-      <span className="w-8 shrink-0 flex justify-center">
-        {position <= 3 ? (
-          // Gold, silver and bronze, matching the leaderboard in the Browse sidebar.
-          <span
-            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold tabular-nums ${PODIUM_STYLES[position - 1]}`}
-            aria-label={`Rank ${position}`}
-          >
-            {position}
-          </span>
+}) => {
+  const badges = (
+    <>
+      {isPioneer && !entry.badges.some((b) => b.id === 'pioneer') && <BadgeIcon id="pioneer" size="xs" />}
+      <TopBadges badges={entry.badges} />
+    </>
+  );
+  return (
+    <li>
+      <Link
+        to={`/u/${entry.handle || entry.uid}`}
+        className={`flex items-center gap-2.5 sm:gap-3 px-3 sm:px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors ${
+          isMe ? 'bg-amber-50/70 dark:bg-amber-950/20' : ''
+        }`}
+      >
+        <span className="w-7 sm:w-8 shrink-0 flex justify-center">
+          {position <= 3 ? (
+            // Gold, silver and bronze, matching the leaderboard in the Browse sidebar.
+            <span
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold tabular-nums ${PODIUM_STYLES[position - 1]}`}
+              aria-label={`Rank ${position}`}
+            >
+              {position}
+            </span>
+          ) : (
+            <span className="text-sm font-bold tabular-nums text-neutral-400">{position}</span>
+          )}
+        </span>
+        {entry.photoURL ? (
+          <img src={entry.photoURL} alt="" className="w-9 h-9 shrink-0 rounded-full object-cover" />
         ) : (
-          <span className="text-sm font-bold tabular-nums text-neutral-400">{position}</span>
+          <div className="w-9 h-9 shrink-0 rounded-full bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-xs font-bold text-neutral-600 dark:text-neutral-300">
+            {entry.displayName.charAt(0).toUpperCase()}
+          </div>
         )}
-      </span>
-      {entry.photoURL ? (
-        <img src={entry.photoURL} alt="" className="w-9 h-9 rounded-full object-cover" />
-      ) : (
-        <div className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-xs font-bold text-neutral-600 dark:text-neutral-300">
-          {entry.displayName.charAt(0).toUpperCase()}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-0 text-sm font-semibold text-neutral-900 dark:text-white break-words max-sm:line-clamp-2 sm:truncate">
+              {entry.displayName}
+              {isMe && <span className="text-xs font-normal text-neutral-500"> (you)</span>}
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1.5 shrink-0">{badges}</span>
+          </div>
+          <div className="text-xs text-neutral-500 truncate">
+            {[entry.handle && `@${entry.handle}`, entry.academicLevel, getRank(entry.xp)].filter(Boolean).join(' · ')}
+          </div>
         </div>
-      )}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold text-neutral-900 dark:text-white truncate">
-            {entry.displayName}
-            {isMe && <span className="text-xs font-normal text-neutral-500"> (you)</span>}
-          </span>
-          {isPioneer && !entry.badges.some((b) => b.id === 'pioneer') && <BadgeIcon id="pioneer" size="xs" />}
-          <TopBadges badges={entry.badges} />
+        {/* On phones the badges sit under the score: beside the name they left it a few letters wide. */}
+        <div className="shrink-0 flex flex-col items-end gap-1">
+          <span className="text-sm font-bold text-neutral-900 dark:text-white tabular-nums whitespace-nowrap">{score.toLocaleString()} XP</span>
+          <span className="inline-flex sm:hidden items-center gap-1 empty:hidden">{badges}</span>
         </div>
-        <div className="text-xs text-neutral-500 truncate">
-          {[entry.handle && `@${entry.handle}`, entry.academicLevel, getRank(entry.xp)].filter(Boolean).join(' · ')}
-        </div>
-      </div>
-      <span className="text-sm font-bold text-neutral-900 dark:text-white tabular-nums">{score.toLocaleString()} XP</span>
-    </Link>
-  </li>
-);
+      </Link>
+    </li>
+  );
+};
 
 const PioneerEmptyState: React.FC<{ level: string }> = ({ level }) => (
   <div className="rounded-2xl border border-dashed border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-8 text-center">
