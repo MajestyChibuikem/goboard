@@ -23,6 +23,7 @@ export const payoutsCol = collection(db, 'payouts');
 export const campaignSubmissionsCol = collection(db, 'campaignSubmissions');
 export const campaignsCol = collection(db, 'campaigns');
 export const campaignPlayersCol = collection(db, 'campaignPlayers');
+export const campaignQualifiersCol = collection(db, 'campaignQualifiers');
 export const campaignTeamsCol = collection(db, 'campaignTeams');
 
 // ─── Private user details (users/{uid}/private/details) ───

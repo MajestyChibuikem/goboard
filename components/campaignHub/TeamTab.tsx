@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Clock, Loader2, UserPlus, X } from 'lucide-react';
-import type { Campaign } from '../../shared/campaigns';
+import { needsQualifier, type Campaign } from '../../shared/campaigns';
 import {
   CAMPAIGN_ROLES,
   checkTeam,
@@ -12,14 +12,8 @@ import {
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
 import { MemberList } from './EntryExtras';
-
-const cardCls = 'p-4 sm:p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-3';
-const inputCls =
-  'w-full min-w-0 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm';
-const primaryCls =
-  'px-4 py-2.5 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-950 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60';
-const quietCls =
-  'px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60';
+import { QualifierPanel } from './QualifierPanel';
+import { cardCls, inputCls, primaryCls, quietCls } from './teamStyles';
 
 function RoleSelect({ value, onChange, label }: { value: CampaignRole; onChange: (r: CampaignRole) => void; label: string }) {
   return (
@@ -31,7 +25,7 @@ function RoleSelect({ value, onChange, label }: { value: CampaignRole; onChange:
   );
 }
 
-/** Sign up, invite teammates, and answer invitations, until teams lock. */
+/** Pass the qualifier if there is one, then sign up, invite teammates and answer invitations, until teams lock. */
 export function TeamTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaign }) {
   const { isCampaignUnlocked, setActiveTab, teamState, phase } = hub;
   const { stage, mine, loadFailed, busy, act, readyTeam } = teamState;
@@ -71,7 +65,20 @@ export function TeamTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaig
     );
   }
 
-  const { player, team, invitations } = mine;
+  const { player, team, invitations, qualifier } = mine;
+  const mustQualify = needsQualifier(campaign);
+  if (mustQualify && qualifier?.status !== 'passed') {
+    return page(
+      <QualifierPanel
+        // A new result starts the form again from what was stored.
+        key={`${qualifier?.status}-${qualifier?.submittedAt}`}
+        campaign={campaign}
+        qualifier={qualifier}
+        teamState={teamState}
+        now={hub.now}
+      />
+    );
+  }
   const members = team?.members ?? (player ? [player] : []);
   const invites = team?.invites ?? [];
 
@@ -142,17 +149,17 @@ export function TeamTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaig
         >
           <div className="text-sm font-bold text-neutral-900 dark:text-white">Sign up to compete</div>
           <p className="text-xs text-neutral-600 dark:text-neutral-400">
-            Choose what you’ll do. Then invite teammates, or stay on the list and we’ll pair you up after teams lock.
+            {mustQualify ? `You qualified as ${ROLE_LABEL[qualifier!.role].toLowerCase()}.` : 'Choose what you’ll do.'} Then invite teammates, or stay on the list and we’ll pair you up after teams lock.
           </p>
           <div className="flex flex-col sm:flex-row gap-2">
-            <RoleSelect label="Your role" value={role} onChange={setRole} />
+            {!mustQualify && <RoleSelect label="Your role" value={role} onChange={setRole} />}
             <button type="submit" className={`${primaryCls} shrink-0`} disabled={busy}>Sign up</button>
           </div>
         </form>
       ) : (
         <div className={cardCls}>
           <div className="text-sm font-bold text-neutral-900 dark:text-white">
-            {isComplete ? 'Your team is complete' : together ? 'Your team so far' : 'You’re signed up'}
+            {isComplete ? 'Your team is complete' : together ? 'Your team so far' : mustQualify ? 'You qualified! You’re signed up' : 'You’re signed up'}
           </div>
           <MemberList members={members} />
           {!isComplete && (
@@ -190,7 +197,7 @@ export function TeamTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaig
               }}
             >
               <div className="text-xs font-bold text-neutral-700 dark:text-neutral-300">Invite a teammate</div>
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+              <div className={`grid grid-cols-1 gap-2 ${mustQualify ? 'sm:grid-cols-[1fr_auto]' : 'sm:grid-cols-[1fr_1fr_auto]'}`}>
                 <input
                   type="text"
                   aria-label="Teammate's GoBoard handle"
@@ -202,13 +209,15 @@ export function TeamTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaig
                   spellCheck={false}
                   className={inputCls}
                 />
-                <RoleSelect label="Teammate's role" value={guestRole} onChange={setGuestRole} />
+                {!mustQualify && <RoleSelect label="Teammate's role" value={guestRole} onChange={setGuestRole} />}
                 <button type="submit" className={primaryCls} disabled={busy || !handle.trim()}>
                   <UserPlus className="w-3.5 h-3.5" /> Invite
                 </button>
               </div>
               <p className="text-[11px] text-neutral-500">
-                They choose whether to accept. {campaign.minXp > 0 ? `Everyone needs ${campaign.minXp} XP.` : ''}
+                {mustQualify
+                  ? 'They need to have passed the qualifier too, and join in the role they passed in. They choose whether to accept.'
+                  : `They choose whether to accept.${campaign.minXp > 0 ? ` Everyone needs ${campaign.minXp} XP.` : ''}`}
               </p>
             </form>
           )}

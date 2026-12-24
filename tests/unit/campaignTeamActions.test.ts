@@ -85,6 +85,7 @@ beforeEach(() => {
     },
     campaignTeams: {},
     campaignPlayers: {},
+    campaignQualifiers: {},
   };
 });
 
@@ -216,6 +217,102 @@ describe('the team deadline', () => {
     await ok('boss', 'team_admin_split', { teamId: teamIdOf('ada') }, AFTER_LOCK);
     expect(teams()).toEqual([]);
     expect(teamIdOf('ngozi')).toBeNull();
+  });
+});
+
+describe('the qualifier', () => {
+  const DAY = 86400000;
+  const AFTER_QUALIFIER = NOW + 1.5 * DAY; // 7 January, before teams lock
+  const LINKS = { everyone: 'https://docs.google.com/d/1', design: 'https://figma.com/x', page: 'https://a.dev', code: 'https://github.com/a/b' };
+  const send = (uid: string, role: string, now = NOW) => ok(uid, 'qualifier_submit', { role, links: LINKS }, now);
+  const stored = (uid: string) => col('campaignQualifiers')[`c1__${uid}`];
+  const review = (uid: string, pass: boolean, feedback = '') => ['boss', 'qualifier_review', { uid, pass, feedback, submittedAt: stored(uid)?.submittedAt }] as const;
+  const qualify = async (uid: string, role: string) => {
+    await send(uid, role);
+    await ok(...review(uid, true));
+  };
+  beforeEach(() => Object.assign(data.campaigns.c1, { hasQualifier: true, qualifierClosesAt: '2027-01-06T12:00:00Z' }));
+
+  it('passing signs the student up in their role, and tells them', async () => {
+    await send('ada', 'designer');
+    expect(stored('ada')).toMatchObject({ status: 'pending', name: '@ada', links: { everyone: LINKS.everyone, design: LINKS.design } });
+    expect(stored('ada').links.page).toBeUndefined();
+    expect(col('campaignPlayers')).toEqual({});
+    await ok(...review('ada', true));
+    expect(stored('ada')).toMatchObject({ status: 'passed', reviewedBy: 'boss' });
+    expect(col('campaignPlayers').c1__ada).toMatchObject({ role: 'designer', teamId: null, name: '@ada' });
+    expect(inbox('ada')).toEqual(['You qualified for Prayer Book']);
+    await refused(/already passed/, 'ada', 'qualifier_submit', { role: 'frontend', links: LINKS });
+    await refused(/already passed/, ...review('ada', true));
+  });
+
+  it('only admins review, and only the work they looked at', async () => {
+    await send('ada', 'designer');
+    const [, action, body] = review('ada', true);
+    await refused(/Only administrators/, 'ada', action, body);
+    await send('ada', 'designer', NOW + 1000);
+    await refused(/just sent new work/, 'boss', action, body);
+    expect(stored('ada').status).toBe('pending');
+    await refused(/no longer exists/, 'boss', action, { uid: 'chidi', pass: true });
+  });
+
+  it('a student who has not passed can fix it until it closes', async () => {
+    await send('ada', 'designer');
+    await refused(/Say what they should fix/, ...review('ada', false));
+    await ok(...review('ada', false, 'The text is hard to read.'));
+    expect(inbox('ada')).toEqual(['Your qualifier for Prayer Book needs changes']);
+    expect(col('campaignPlayers')).toEqual({});
+    await send('ada', 'frontend', NOW + 1000);
+    expect(stored('ada')).toMatchObject({ status: 'pending', role: 'frontend', feedback: 'The text is hard to read.' });
+    await refused(/has closed/, 'ada', 'qualifier_submit', { role: 'designer', links: LINKS }, AFTER_QUALIFIER);
+    // Admins can still review what arrived in time.
+    await ok(...review('ada', true), AFTER_QUALIFIER);
+    expect(col('campaignPlayers').c1__ada.role).toBe('frontend');
+  });
+
+  it('checks XP, links and that there is a qualifier', async () => {
+    await refused(/You need at least 100 XP/, 'newbie', 'qualifier_submit', { role: 'designer', links: LINKS });
+    await refused(/Figma link/, 'ada', 'qualifier_submit', { role: 'designer', links: { everyone: LINKS.everyone } });
+    await refused(/Choose your role/, 'ada', 'qualifier_submit', { role: 'boss', links: LINKS });
+    data.campaigns.c1.hasQualifier = false;
+    await refused(/no qualifier/, 'ada', 'qualifier_submit', { role: 'designer', links: LINKS });
+  });
+
+  it('keeps everyone who has not passed off teams', async () => {
+    await refused(/Pass the qualifier/, 'ada', 'team_join', { role: 'designer' });
+    await qualify('ada', 'designer');
+    await refused(/@chidi hasn't passed/, 'ada', 'team_invite', { handle: 'chidi', role: 'frontend' });
+    await send('chidi', 'frontend');
+    await refused(/@chidi hasn't passed/, 'ada', 'team_invite', { handle: 'chidi', role: 'frontend' });
+    await ok(...review('chidi', true));
+    // The role comes from the qualifier, whatever the inviter asks for.
+    await ok('ada', 'team_invite', { handle: 'chidi', role: 'designer' });
+    await ok('chidi', 'team_respond', { teamId: teamIdOf('ada'), accept: true });
+    expect(col('campaignTeams')[teamIdOf('ada')].memberRoles).toEqual({ ada: 'designer', chidi: 'frontend' });
+    await refused(/already on a team/, ...review('chidi', false, 'Changed my mind'));
+  });
+
+  it('holds for invitations and pairing when a result is undone', async () => {
+    await qualify('ada', 'designer');
+    await qualify('chidi', 'frontend');
+    await ok('ada', 'team_invite', { handle: 'chidi' });
+    await ok(...review('chidi', false, 'The page scrolls sideways.'));
+    expect(Object.keys(col('campaignPlayers'))).toEqual(['c1__ada']);
+    await refused(/Pass the qualifier/, 'chidi', 'team_respond', { teamId: teamIdOf('ada'), accept: true });
+    // Signed up from before the campaign had a qualifier.
+    col('campaignPlayers').c1__emeka = { uid: 'emeka', name: '@emeka', role: 'frontend', campaignId: 'c1', teamId: null };
+    await refused(/@emeka hasn't passed/, 'boss', 'team_admin_make', { uids: ['ada', 'emeka'] }, AFTER_LOCK);
+  });
+
+  it('a late pass can still be paired, and someone who dropped out can come back in their role', async () => {
+    await qualify('ada', 'designer');
+    await ok('ada', 'team_leave', { withdraw: true });
+    await ok('ada', 'team_join', { role: 'frontend' });
+    expect(col('campaignPlayers').c1__ada.role).toBe('designer');
+    await send('chidi', 'frontend');
+    await ok(...review('chidi', true), AFTER_LOCK);
+    await ok('boss', 'team_admin_make', { uids: ['ada', 'chidi'] }, AFTER_LOCK);
+    expect(teams()).toEqual([['ada', 'chidi']]);
   });
 });
 

@@ -546,6 +546,13 @@ describe('campaigns', () => {
     await assertFails(save({ teamsLockAt: null }));
     await assertFails(save({ teamsLockAt: Timestamp.fromMillis(Date.now() + 8 * DAY) }));
     await assertSucceeds(save({ status: 'draft', teamsLockAt: null }));
+    const qualifier = { hasQualifier: true, qualifierTasks: { everyone: 'a', designer: 'b', frontend: 'c' }, qualifierClosesAt: Timestamp.fromMillis(TEAM.teamsLockAt.toMillis() - 1000) };
+    await assertSucceeds(save(qualifier));
+    await assertFails(save({ ...qualifier, qualifierClosesAt: null }));
+    await assertFails(save({ ...qualifier, qualifierClosesAt: Timestamp.fromMillis(Date.now() + DAY) }));
+    await assertFails(save({ ...qualifier, qualifierTasks: { everyone: 'x'.repeat(5001) } }));
+    await assertFails(save({ ...qualifier, qualifierTasks: { someone: 'x' } }));
+    await assertSucceeds(save({ ...qualifier, status: 'draft', qualifierClosesAt: null }));
   });
 
   it('team entries have to match the team the server stored', async () => {
@@ -577,6 +584,22 @@ describe('campaigns', () => {
     await assertFails(enter('l4', teamEntry(noDeveloper)));
     await seedTeam({ campaignId: 'another-campaign' });
     await assertFails(enter('l5'));
+  });
+
+  it('nobody can pass their own qualifier or read someone else\'s', async () => {
+    const id = `break-build__${ALICE}`;
+    const mine = { uid: ALICE, campaignId: 'break-build', role: 'designer', status: 'pending', links: {} };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'campaignQualifiers', id), mine);
+    });
+    await assertSucceeds(getDocs(query(collection(as(ALICE), 'campaignQualifiers'), where('uid', '==', ALICE))));
+    await assertSucceeds(getDocs(query(collection(as(ADMIN), 'campaignQualifiers'), where('campaignId', '==', 'break-build'))));
+    await assertFails(getDoc(doc(as(BOB), 'campaignQualifiers', id)));
+    await assertFails(getDoc(doc(anon(), 'campaignQualifiers', id)));
+    await assertFails(updateDoc(doc(as(ALICE), 'campaignQualifiers', id), { status: 'passed' }));
+    await assertFails(setDoc(doc(as(BOB), 'campaignQualifiers', `break-build__${BOB}`), { ...mine, uid: BOB, status: 'passed' }));
+    await assertFails(deleteDoc(doc(as(ALICE), 'campaignQualifiers', id)));
+    await assertSucceeds(deleteDoc(doc(as(ADMIN), 'campaignQualifiers', id)));
   });
 
   it('sign-ups and teams are written by the server and seen by the people in them', async () => {

@@ -1,4 +1,4 @@
-import { campaignFromData, campaignPhase, pickActiveCampaign, PUBLIC_CAMPAIGN_STATUSES } from '../../shared/campaigns.js';
+import { campaignFromData, campaignPhase, needsQualifier, pickActiveCampaign, PUBLIC_CAMPAIGN_STATUSES } from '../../shared/campaigns.js';
 import { teamRuleText } from '../../shared/campaignTeams.js';
 import fs from 'fs';
 import path from 'path';
@@ -106,6 +106,7 @@ async function loadActiveCampaign() {
       teamSizesAllowed: active.teamMode === 'team' ? ['team'] : active.teamMode === 'solo' ? ['solo'] : ['solo', 'duo'],
       teamRule: teamRuleText(active),
       teamsLockAt: active.teamsLockAt || null,
+      qualifier: needsQualifier(active) ? { closesAt: active.qualifierClosesAt || null, tasks: active.qualifierTasks } : null,
       needsWorkingApp: active.needsAppUrl,
       maxChangesJudged: active.maxChanges || null,
       forksAllowed: active.allowForks,

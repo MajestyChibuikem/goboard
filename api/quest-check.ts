@@ -402,7 +402,7 @@ export default async function handler(req: any, res: any) {
     }
     const userData: Record<string, any> = userSnap.data() || {};
 
-    // ── Campaign teams: sign up, invite, accept, and admin pairing ──
+    // ── Campaign teams: qualifiers, sign up, invite, accept, and admin pairing ──
     if (isTeamAction(action)) {
       const me = { uid, data: userData, isAdmin: () => isAdminCaller(authResult, adminDb, userData) };
       return await handleTeamAction(adminDb, action, body, me, res);

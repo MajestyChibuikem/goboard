@@ -2,7 +2,7 @@
 // the entry rules; the admin then edits them. Text in {{double braces}} has to be
 // replaced before the campaign can be published (see validateCampaign).
 
-import type { Campaign } from './campaigns.js';
+import { emptyQualifierTasks, type Campaign } from './campaigns.js';
 
 export type CampaignPresetId = 'redesign' | 'design' | 'build';
 
@@ -15,6 +15,7 @@ export interface CampaignPreset {
     Campaign,
     | 'tagline' | 'briefMarkdown' | 'rubric' | 'minXp' | 'teamMode' | 'minTeamSize' | 'maxTeamSize'
     | 'linkLabel' | 'minReadmeWords' | 'needsAppUrl' | 'maxChanges' | 'allowForks'
+    | 'hasQualifier' | 'qualifierTasks'
   >;
 }
 
@@ -36,7 +37,9 @@ export const CAMPAIGN_PRESETS: CampaignPreset[] = [
         '',
         '## Your team',
         '',
-        'Every team needs at least one designer and one front-end developer. Sign up on the **Your Team** tab and invite teammates, who choose whether to accept. If you have no complete team when teams lock, we pair you up.',
+        'Every team needs at least one designer and one front-end developer. Pass the qualifier on the **Your Team** tab first. Everyone who passes competes.',
+        '',
+        'Then invite teammates who have passed too, and they choose whether to accept. If you have no complete team when teams lock, we pair you up.',
         '',
         '## What counts as a change',
         '',
@@ -73,6 +76,26 @@ export const CAMPAIGN_PRESETS: CampaignPreset[] = [
       needsAppUrl: true,
       maxChanges: 8,
       allowForks: true,
+      hasQualifier: true,
+      qualifierTasks: {
+        everyone: lines(
+          '**Accessibility review.** Use the app on your phone, then on a computer with only the keyboard. Find **3 problems** that make it hard for some students to use.',
+          '',
+          'For each one, say where it is, who it affects and how you would fix it, with a screenshot. Write it in a document anyone with the link can open.',
+          '',
+          'You pass with 3 real problems and a fix for each that would work.'
+        ),
+        designer: lines(
+          '**One Figma screen.** Redesign one screen of the app at phone size. Fix at least one problem from your review.',
+          '',
+          'You pass if the text is easy to read, the buttons are easy to tap and the main action is clear. Set the file so anyone with the link can view it.'
+        ),
+        frontend: lines(
+          '**One responsive page.** Build one page of the app and put it online. Any framework is fine, or none.',
+          '',
+          'You pass if it works from a small phone to a computer without scrolling sideways, and every link and button works with the keyboard.'
+        ),
+      },
     },
   },
   {
@@ -113,6 +136,8 @@ export const CAMPAIGN_PRESETS: CampaignPreset[] = [
       needsAppUrl: false,
       maxChanges: 0,
       allowForks: false,
+      hasQualifier: false,
+      qualifierTasks: emptyQualifierTasks(),
     },
   },
   {
@@ -159,6 +184,8 @@ export const CAMPAIGN_PRESETS: CampaignPreset[] = [
       needsAppUrl: true,
       maxChanges: 0,
       allowForks: false,
+      hasQualifier: false,
+      qualifierTasks: emptyQualifierTasks(),
     },
   },
 ];
@@ -179,5 +206,6 @@ export function applyPreset(campaign: Campaign, id: CampaignPresetId): Campaign 
     ...preset.fields,
     tagline: ownTagline ? campaign.tagline : preset.fields.tagline,
     rubric: preset.fields.rubric.map((r) => ({ ...r })),
+    qualifierTasks: { ...preset.fields.qualifierTasks },
   };
 }

@@ -6,12 +6,16 @@ import {
   rubricTotal,
   slugifyCampaign,
   validateCampaign,
+  needsQualifier,
   MAX_CHANGES_LIMIT,
+  QUALIFIER_TASK_MAX,
+  QUALIFIER_TASKS,
   TEAM_SIZE_MAX,
   TEAM_SIZE_MIN,
   type Campaign,
   type CampaignStatus,
 } from '../../shared/campaigns';
+import { CampaignQualifierBoard } from './CampaignQualifierBoard';
 import { CampaignTeamBoard } from './CampaignTeamBoard';
 import { applyPreset, CAMPAIGN_PRESETS, type CampaignPresetId } from '../../shared/campaignPresets';
 import {
@@ -96,7 +100,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
   const select = (c: Campaign) => {
     if (dirty && !window.confirm('Discard your unsaved changes?')) return;
     setSelectedId(c.id);
-    setDraft({ ...c, rubric: c.rubric.map((r) => ({ ...r })), rewards: [...c.rewards] });
+    setDraft({ ...c, rubric: c.rubric.map((r) => ({ ...r })), rewards: [...c.rewards], qualifierTasks: { ...c.qualifierTasks } });
     setIsNew(false);
     setSlugTouched(true);
     setPreview(false);
@@ -127,7 +131,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
   const usePreset = (id: CampaignPresetId) => {
     if (!draft) return;
     const written = draft.briefMarkdown.trim() || draft.rubric.length > 0;
-    if (written && !window.confirm('Replace the brief, rubric and entry rules with this preset? The title, dates and rewards stay.')) return;
+    if (written && !window.confirm('Replace the brief, rubric, qualifier and entry rules with this preset? The title, dates and rewards stay.')) return;
     setDraft(applyPreset(draft, id));
   };
 
@@ -520,6 +524,45 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                     </p>
                   )}
 
+                  {draft.teamMode === 'team' && (
+                    <div className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 space-y-3">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-700 dark:text-neutral-300 cursor-pointer">
+                        <input type="checkbox" checked={draft.hasQualifier} onChange={(e) => update({ hasQualifier: e.target.checked })} />
+                        Students must pass a qualifier first
+                      </label>
+                      {draft.hasQualifier && (
+                        <>
+                          <p className="text-[11px] text-neutral-500">
+                            Students send links to their work. You pass each one or say what to fix, under this editor, and everyone who passes can compete. Close it a few days before teams lock, so you have time to review and they have time to form teams.
+                          </p>
+                          <div className="sm:max-w-xs">
+                            <label className={labelCls} htmlFor="campaign-qualifier-closes">Qualifier closes</label>
+                            <input
+                              id="campaign-qualifier-closes"
+                              type="datetime-local"
+                              className={inputCls}
+                              value={isoToLocalInput(draft.qualifierClosesAt)}
+                              onChange={(e) => update({ qualifierClosesAt: localInputToIso(e.target.value) })}
+                            />
+                          </div>
+                          {QUALIFIER_TASKS.map(({ key, label }) => (
+                            <div key={key}>
+                              <label className={labelCls} htmlFor={`campaign-qualifier-${key}`}>Task: {label.toLowerCase()} (Markdown)</label>
+                              <textarea
+                                id={`campaign-qualifier-${key}`}
+                                rows={5}
+                                maxLength={QUALIFIER_TASK_MAX}
+                                className={inputCls}
+                                value={draft.qualifierTasks[key]}
+                                onChange={(e) => update({ qualifierTasks: { ...draft.qualifierTasks, [key]: e.target.value } })}
+                              />
+                            </div>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   {/* Rubric */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -742,6 +785,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
         </div>
       </div>
     </div>
+    {stored && needsQualifier(stored) && stored.status !== 'draft' && stored.status !== 'archived' && <CampaignQualifierBoard campaign={stored} />}
     {stored?.teamMode === 'team' && stored.status !== 'draft' && stored.status !== 'archived' && <CampaignTeamBoard campaign={stored} />}
     </>
   );

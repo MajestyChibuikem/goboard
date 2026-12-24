@@ -1,5 +1,6 @@
 // Campaigns are written by admins in the editor and stored in campaigns/{id}.
 // Everything here is pure so the browser, the server and the tests share one model.
+// Only type imports: scripts/seed-campaigns.ts loads this file directly in Node.
 
 export type CampaignStatus = 'draft' | 'open' | 'judging' | 'closed' | 'archived';
 /** 'team' entries list every member with a role, and need a designer and a front-end developer. */
@@ -16,6 +17,22 @@ const PLACEHOLDER_RE = /\{\{[^{}]+\}\}/;
 export const CAMPAIGN_STATUSES: CampaignStatus[] = ['draft', 'open', 'judging', 'closed', 'archived'];
 /** Statuses anyone can see. Drafts and archived campaigns are admin-only. */
 export const PUBLIC_CAMPAIGN_STATUSES: CampaignStatus[] = ['open', 'judging', 'closed'];
+
+export interface QualifierTasks {
+  /** Markdown. Students with the role 'other' only do this one. */
+  everyone: string;
+  designer: string;
+  frontend: string;
+}
+export const QUALIFIER_TASKS: Array<{ key: keyof QualifierTasks; label: string }> = [
+  { key: 'everyone', label: 'Everyone' },
+  { key: 'designer', label: 'Designers' },
+  { key: 'frontend', label: 'Front-end developers' },
+];
+export const emptyQualifierTasks = (): QualifierTasks => ({ everyone: '', designer: '', frontend: '' });
+export const QUALIFIER_TASK_MAX = 5000;
+/** Whether students have to pass a qualifier. Only team campaigns can have one. */
+export const needsQualifier = (c: Pick<Campaign, 'teamMode' | 'hasQualifier'>) => c.teamMode === 'team' && c.hasQualifier;
 
 export interface RubricItem {
   label: string;
@@ -48,6 +65,11 @@ export interface Campaign {
   allowForks: boolean;
   /** Team campaigns: when invitations expire and admins pair up whoever has no team. ISO. */
   teamsLockAt: string;
+  /** Team campaigns: students pass a qualifier before they can be on a team. */
+  hasQualifier: boolean;
+  qualifierTasks: QualifierTasks;
+  /** When students can no longer send their qualifier. ISO. */
+  qualifierClosesAt: string;
   opensAt: string; // ISO
   closesAt: string; // ISO
   judgingEndsAt: string; // ISO
@@ -104,6 +126,7 @@ export function pickActiveCampaign(list: Campaign[], now = Date.now()): Campaign
 export function countdownTarget(c: Campaign, now = Date.now()): { label: string; at: string } | null {
   switch (campaignPhase(c, now)) {
     case 'upcoming':
+      if (needsQualifier(c) && now < (time(c.qualifierClosesAt) ?? 0)) return { label: 'Qualifier closes in', at: c.qualifierClosesAt };
       return { label: 'Opens in', at: c.opensAt };
     case 'open':
       return { label: 'Closes in', at: c.closesAt };
@@ -170,6 +193,9 @@ export function validateCampaign(c: Campaign): string[] {
   if (!Number.isInteger(c.maxChanges) || c.maxChanges < 0 || c.maxChanges > MAX_CHANGES_LIMIT) {
     errors.push(`The change limit must be a whole number from 0 to ${MAX_CHANGES_LIMIT}.`);
   }
+  if (needsQualifier(c) && QUALIFIER_TASKS.some(({ key }) => c.qualifierTasks[key].length > QUALIFIER_TASK_MAX)) {
+    errors.push(`Keep each qualifier task under ${QUALIFIER_TASK_MAX.toLocaleString('en')} characters.`);
+  }
   if (c.rubric.length > 12) errors.push('Use 12 rubric lines at most.');
   if (c.rubric.some((r) => !r.label.trim() || !Number.isFinite(r.points) || r.points < 0)) {
     errors.push('Every rubric line needs a label and points of 0 or more.');
@@ -189,10 +215,20 @@ export function validateCampaign(c: Campaign): string[] {
         const lock = time(c.teamsLockAt);
         if (lock === null) errors.push('Set the date teams lock before publishing.');
         else if (lock >= closes) errors.push('Teams must lock before entries close.');
+        if (needsQualifier(c)) {
+          const qualifierCloses = time(c.qualifierClosesAt);
+          if (qualifierCloses === null) errors.push('Set the date the qualifier closes before publishing.');
+          else if (lock !== null && qualifierCloses >= lock) errors.push('The qualifier must close before teams lock.');
+        }
       }
     }
     if (!c.briefMarkdown.trim()) errors.push('Write the brief before publishing.');
+    if (needsQualifier(c)) {
+      const empty = QUALIFIER_TASKS.find(({ key }) => !c.qualifierTasks[key].trim());
+      if (empty) errors.push(`Write the qualifier task for ${empty.label.toLowerCase()} before publishing.`);
+    }
     const texts = [c.title, c.tagline, c.briefMarkdown, c.linkLabel, ...c.rubric.map((x) => x.label), ...c.rewards];
+    if (needsQualifier(c)) texts.push(...QUALIFIER_TASKS.map(({ key }) => c.qualifierTasks[key]));
     const left = texts.map((t) => t.match(PLACEHOLDER_RE)?.[0]).find(Boolean);
     if (left) errors.push(`Fill in ${left} before publishing.`);
   }
@@ -219,6 +255,9 @@ export function emptyCampaign(season = 1): Campaign {
     maxChanges: 0,
     allowForks: false,
     teamsLockAt: '',
+    hasQualifier: false,
+    qualifierTasks: emptyQualifierTasks(),
+    qualifierClosesAt: '',
     opensAt: '',
     closesAt: '',
     judgingEndsAt: '',
@@ -263,6 +302,13 @@ export function campaignFromData(id: string, d: Record<string, any>): Campaign {
     maxChanges: Number.isInteger(d.maxChanges) ? d.maxChanges : base.maxChanges,
     allowForks: d.allowForks === true,
     teamsLockAt: toIso(d.teamsLockAt),
+    hasQualifier: d.hasQualifier === true,
+    qualifierTasks: {
+      everyone: String(d.qualifierTasks?.everyone || ''),
+      designer: String(d.qualifierTasks?.designer || ''),
+      frontend: String(d.qualifierTasks?.frontend || ''),
+    },
+    qualifierClosesAt: toIso(d.qualifierClosesAt),
     opensAt: toIso(d.opensAt),
     closesAt: toIso(d.closesAt),
     judgingEndsAt: toIso(d.judgingEndsAt),

@@ -14,7 +14,7 @@ export function AdminsChapter() {
         {[
           [
             '1. Campaigns (design-campaign)',
-            'Create a campaign from a preset (Redesign an existing app, Design only, or Build from scratch), edit it, set its dates and publish it. For team campaigns, pair up students without a complete team once teams lock (Suggest teams does most of it). Then inspect entries: repository, design link, working app, team and pull requests. Approve entries (+50 XP for everyone on them), reject with revision feedback, or mark winners.',
+            'Create a campaign from a preset (Redesign an existing app, Design only, or Build from scratch), edit it, set its dates and publish it. If a campaign has a qualifier, review the work students send and pass it or say what to fix. For team campaigns, pair up students without a complete team once teams lock (Suggest teams does most of it). Then inspect entries: repository, design link, working app, team and pull requests. Approve entries (+50 XP for everyone on them), reject with revision feedback, or mark winners.',
           ],
           [
             '2. Student ID Verification (id-verification)',

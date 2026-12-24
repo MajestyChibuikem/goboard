@@ -1,4 +1,5 @@
 import type { CampaignRole } from '../shared/campaignTeams';
+import type { QualifierLinks } from '../shared/campaignQualifiers';
 import { auth } from './firebase';
 import { loadDb } from './dataLoader';
 import { GitHubProfileData } from '../types';
@@ -270,8 +271,12 @@ export async function validateCampaignRepo(campaignId: string, repoUrl: string, 
 }
 
 export type CampaignTeamRequest =
-  | { action: 'team_join'; campaignId: string; role: CampaignRole }
-  | { action: 'team_invite'; campaignId: string; handle: string; role: CampaignRole }
+  | { action: 'qualifier_submit'; campaignId: string; role: CampaignRole; links: QualifierLinks }
+  /** submittedAt says which version was looked at, so newer work can't pass unseen. */
+  | { action: 'qualifier_review'; campaignId: string; uid: string; pass: boolean; feedback: string; submittedAt: string }
+  /** With a qualifier, the server uses the role each person passed in. */
+  | { action: 'team_join'; campaignId: string; role?: CampaignRole }
+  | { action: 'team_invite'; campaignId: string; handle: string; role?: CampaignRole }
   | { action: 'team_cancel_invite'; campaignId: string; uid: string }
   | { action: 'team_respond'; teamId: string; accept: boolean }
   | { action: 'team_leave'; campaignId: string; withdraw?: boolean }

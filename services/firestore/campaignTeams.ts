@@ -1,11 +1,15 @@
 import { onSnapshot, query, where, type Query } from 'firebase/firestore';
 import { playerFromData, teamFromData, type CampaignPlayer, type CampaignTeam } from '../../shared/campaignTeams';
-import { campaignPlayersCol, campaignTeamsCol } from './shared';
+import { needsQualifier, type Campaign } from '../../shared/campaigns';
+import { qualifierFromData, type CampaignQualifier } from '../../shared/campaignQualifiers';
+import { campaignPlayersCol, campaignQualifiersCol, campaignTeamsCol } from './shared';
 
 // Teams for team campaigns. Browsers only read these; changes go through the server
 // (campaignTeamAction in services/xpClient.ts).
 
 export interface MyCampaignTeam {
+  /** Null until they send one, or when the campaign has no qualifier. */
+  qualifier: CampaignQualifier | null;
   /** Null until the student signs up. */
   player: CampaignPlayer | null;
   team: CampaignTeam | null;
@@ -38,14 +42,15 @@ function combine<T extends Record<string, unknown>>(
 }
 
 export function subscribeToMyCampaignTeam(
-  campaignId: string,
+  campaign: Pick<Campaign, 'id' | 'teamMode' | 'hasQualifier'>,
   uid: string,
   callback: (value: MyCampaignTeam) => void,
   onError?: (err: unknown) => void
 ) {
+  const campaignId = campaign.id;
   const inCampaign = (docs: Array<{ id: string; data: () => any }>) =>
     docs.map((d) => teamFromData(d.id, d.data())).filter((t) => t.campaignId === campaignId);
-  return combine<{ player: CampaignPlayer | null; team: CampaignTeam | null; invitations: CampaignTeam[] }>(
+  return combine<Omit<MyCampaignTeam, 'qualifier'> & { qualifier?: CampaignQualifier | null }>(
     {
       player: {
         q: query(campaignPlayersCol, where('uid', '==', uid)),
@@ -53,8 +58,28 @@ export function subscribeToMyCampaignTeam(
       },
       team: { q: query(campaignTeamsCol, where('memberUids', 'array-contains', uid)), read: (docs) => inCampaign(docs)[0] ?? null },
       invitations: { q: query(campaignTeamsCol, where('invitedUids', 'array-contains', uid)), read: inCampaign },
+      ...(needsQualifier(campaign) && {
+        qualifier: {
+          q: query(campaignQualifiersCol, where('uid', '==', uid)),
+          read: (docs: Array<{ id: string; data: () => any }>) =>
+            docs.map((d) => qualifierFromData(d.data())).find((x) => x.campaignId === campaignId) ?? null,
+        },
+      }),
     },
-    callback,
+    (value) => callback({ ...value, qualifier: value.qualifier ?? null }),
+    onError
+  );
+}
+
+/** Every qualifier students sent, for admins to review. */
+export function subscribeToCampaignQualifiers(
+  campaignId: string,
+  callback: (value: CampaignQualifier[]) => void,
+  onError?: (err: unknown) => void
+) {
+  return combine<{ list: CampaignQualifier[] }>(
+    { list: { q: query(campaignQualifiersCol, where('campaignId', '==', campaignId)), read: (docs) => docs.map((d) => qualifierFromData(d.data())) } },
+    ({ list }) => callback(list),
     onError
   );
 }
