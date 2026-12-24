@@ -7,7 +7,7 @@
  * By default the campaign is created as a DRAFT: open the admin Campaigns tab, set its
  * dates, fill in the {{link to the code}} in its brief, and publish it. Once the brief
  * below has that link, you can publish straight away by passing all five dates:
- *   --open --qualifier-closes=2027-01-18 --teams-lock=2027-01-23 --opens=2027-01-25 --closes=2027-02-08 --winners=2027-02-15
+ *   --open --qualifier-closes=YYYY-MM-DD --teams-lock=YYYY-MM-DD --opens=YYYY-MM-DD --closes=YYYY-MM-DD --winners=YYYY-MM-DD
  * (dates are read as midnight in Lagos time, UTC+1).
  *
  * Usage (needs a Firebase service account key with Firestore access):
