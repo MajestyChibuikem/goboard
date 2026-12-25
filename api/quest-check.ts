@@ -2,6 +2,7 @@ import { getQuestConfig, GOBOARD_REPO_FULL_NAME, GOBOARD_REPO_URL, type QuestId 
 import { XP_VALUES as XP_VALUES_STATIC } from './_lib/xpRules.js';
 import { syncBadgesSafe } from './_lib/badges.js';
 import { handleTeamAction, isTeamAction } from './_lib/campaignTeams.js';
+import { handleScoreAction, isScoreAction } from './_lib/campaignScores.js';
 import { postToDiscord } from './_lib/discord.js';
 import { campaignFromData, campaignPhase, LEGACY_CAMPAIGN_ID, TEAM_SIZE_MAX } from '../shared/campaigns.js';
 import {
@@ -406,6 +407,12 @@ export default async function handler(req: any, res: any) {
     if (isTeamAction(action)) {
       const me = { uid, data: userData, isAdmin: () => isAdminCaller(authResult, adminDb, userData) };
       return await handleTeamAction(adminDb, action, body, me, res);
+    }
+
+    // ── Campaign judging: scores against the rubric ──
+    if (isScoreAction(action)) {
+      const me = { uid, data: userData, isAdmin: () => isAdminCaller(authResult, adminDb, userData) };
+      return await handleScoreAction(adminDb, action, body, me, res);
     }
 
     // ── Action 3: Admin Approve Campaign Submission (+50 XP) ──

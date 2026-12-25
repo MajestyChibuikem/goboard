@@ -37,6 +37,7 @@ import { createNotification, findUserByDisplayName } from './notifications';
 import {
   campaignPlayersCol,
   campaignQualifiersCol,
+  campaignScoresCol,
   campaignSubmissionsCol,
   campaignTeamsCol,
   campaignsCol,
@@ -151,6 +152,8 @@ export async function deleteCampaign(campaign: Campaign, opts: { withEntries: bo
     }
     return found.size;
   };
+  // Scores mean nothing without the campaign's rubric, so they always go.
+  await clear(campaignScoresCol);
   const removed = opts.withEntries ? await clear(campaignSubmissionsCol) : 0;
   // Otherwise a later campaign with the same slug would start with these qualifiers and teams.
   if (campaign.teamMode === 'team') await Promise.all([campaignQualifiersCol, campaignPlayersCol, campaignTeamsCol].map(clear));

@@ -17,6 +17,8 @@ import {
 } from '../../shared/campaigns';
 import { CampaignQualifierBoard } from './CampaignQualifierBoard';
 import { CampaignTeamBoard } from './CampaignTeamBoard';
+import { CampaignJudgingBoard } from './CampaignJudgingBoard';
+import type { CampaignEntriesState } from './useCampaignEntries';
 import { applyPreset, CAMPAIGN_PRESETS, type CampaignPresetId } from '../../shared/campaignPresets';
 import {
   subscribeToCampaigns,
@@ -63,13 +65,15 @@ const labelCls = 'block text-xs font-semibold text-neutral-700 dark:text-neutral
 interface Props {
   /** Called with the campaign being edited, so the submissions list can follow it. */
   onSelect?: (campaignId: string | null) => void;
+  /** Every campaign's entries, for the judging board. */
+  entries: CampaignEntriesState;
 }
 
 /**
  * Admin editor for campaigns/{id}: write the brief, set dates and rules, preview it the
  * way students will see it, and move it through draft → open → judging → closed.
  */
-export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
+export const CampaignEditor: React.FC<Props> = ({ onSelect, entries }) => {
   const { profile } = useAuth();
   const { toast } = useToast();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -688,7 +692,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
                         icon={Lock}
                         label="End campaign"
                         disabled={busy}
-                        onClick={() => changeStatus('closed', 'End the campaign? Students will see "Ended. See winners". Crown winners in the list below first.')}
+                        onClick={() => changeStatus('closed', 'End the campaign? Students will see "Ended. See winners", and each team will see its own scores. Scores can\'t change after this. Crown winners below first.')}
                       />
                     )}
                     {draft.status !== 'draft' && draft.status !== 'archived' && (
@@ -787,6 +791,7 @@ export const CampaignEditor: React.FC<Props> = ({ onSelect }) => {
     </div>
     {stored && needsQualifier(stored) && stored.status !== 'draft' && stored.status !== 'archived' && <CampaignQualifierBoard campaign={stored} />}
     {stored?.teamMode === 'team' && stored.status !== 'draft' && stored.status !== 'archived' && <CampaignTeamBoard campaign={stored} />}
+    {stored && stored.status !== 'draft' && stored.status !== 'archived' && <CampaignJudgingBoard key={stored.id} campaign={stored} entries={entries} />}
     </>
   );
 };

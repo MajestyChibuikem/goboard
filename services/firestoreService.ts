@@ -53,6 +53,7 @@ export const subscribeToCampaignConfig = listenWhenLoaded('subscribeToCampaignCo
 export const subscribeToCampaignSubmissions = listenWhenLoaded('subscribeToCampaignSubmissions');
 export const subscribeToCampaigns = listenWhenLoaded('subscribeToCampaigns');
 export const subscribeToCampaignQualifiers = listenWhenLoaded('subscribeToCampaignQualifiers', 2);
+export const subscribeToCampaignScores = listenWhenLoaded('subscribeToCampaignScores', 2);
 export const subscribeToCampaignTeamBoard = listenWhenLoaded('subscribeToCampaignTeamBoard', 2);
 export const subscribeToCourseBounties = listenWhenLoaded('subscribeToCourseBounties');
 export const subscribeToExamPapers = listenWhenLoaded('subscribeToExamPapers');

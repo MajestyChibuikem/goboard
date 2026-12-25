@@ -602,6 +602,24 @@ describe('campaigns', () => {
     await assertSucceeds(deleteDoc(doc(as(ADMIN), 'campaignQualifiers', id)));
   });
 
+  it('only admins can read scores, even after the campaign ends, and nobody writes them', async () => {
+    const id = `t1__${ADMIN}`;
+    const given = { campaignId: 'break-build', submissionId: 't1', judgeUid: ADMIN, points: [10], comment: 'Good' };
+    await seedCampaign({ ...TEAM, status: 'closed' });
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'campaignSubmissions', 't1'), { ...teamEntry(), status: 'approved', createdAt: 'x' });
+      await setDoc(doc(ctx.firestore(), 'campaignScores', id), given);
+    });
+    await assertSucceeds(getDocs(query(collection(as(ADMIN), 'campaignScores'), where('campaignId', '==', 'break-build'))));
+    await assertFails(getDoc(doc(as(ALICE), 'campaignScores', id)));
+    await assertFails(getDocs(query(collection(as(ALICE), 'campaignScores'), where('submissionId', '==', 't1'))));
+    await assertFails(getDoc(doc(anon(), 'campaignScores', id)));
+    await assertFails(setDoc(doc(as(ALICE), 'campaignScores', `t1__${ALICE}`), { ...given, judgeUid: ALICE }));
+    await assertFails(updateDoc(doc(as(ADMIN), 'campaignScores', id), { points: [99] }));
+    await assertFails(deleteDoc(doc(as(ALICE), 'campaignScores', id)));
+    await assertSucceeds(deleteDoc(doc(as(ADMIN), 'campaignScores', id)));
+  });
+
   it('sign-ups and teams are written by the server and seen by the people in them', async () => {
     await seedTeam({ invitedUids: ['carol'] });
     await env.withSecurityRulesDisabled(async (ctx) => {

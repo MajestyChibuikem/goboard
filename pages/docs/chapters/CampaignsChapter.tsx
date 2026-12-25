@@ -65,6 +65,9 @@ export function CampaignsChapter() {
         <p className="text-xs text-neutral-600 dark:text-neutral-400">
           Every campaign shows its rubric, with the points for each part, before you enter. Student votes can be one of the parts.
         </p>
+        <p className="text-xs text-neutral-600 dark:text-neutral-400">
+          When entries close, admins score each approved entry on every part of the rubric. If several admins score it, their points are averaged, and nobody can score an entry they are on. The scores help them choose the winners. They stay private until the campaign ends. Then your team sees its own points and the judges&apos; comments on the Submissions tab of the Campaign Hub.
+        </p>
         <p className="text-xs text-neutral-500">
           Note: Firestore security rules block everyone on an entry from voting for it.
         </p>

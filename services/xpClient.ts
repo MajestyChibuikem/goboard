@@ -1,5 +1,7 @@
 import type { CampaignRole } from '../shared/campaignTeams';
 import type { QualifierLinks } from '../shared/campaignQualifiers';
+import type { MyEntryResult } from '../shared/campaignScores';
+import type { RubricItem } from '../shared/campaigns';
 import { auth } from './firebase';
 import { loadDb } from './dataLoader';
 import { GitHubProfileData } from '../types';
@@ -287,6 +289,19 @@ export type CampaignTeamRequest =
 export async function campaignTeamAction(request: CampaignTeamRequest): Promise<void> {
   const { response, data } = await postQuestCheck(request);
   if (!response.ok || data.success !== true) throw new Error(data.error || 'That did not work. Please try again.');
+}
+
+/** Saves this admin's points for one entry. `rubric` is the one they were looking at. */
+export async function scoreEntry(request: { submissionId: string; rubric: RubricItem[]; points: number[]; comment: string }): Promise<void> {
+  const { response, data } = await postQuestCheck({ action: 'score_entry', ...request });
+  if (!response.ok || data.success !== true) throw new Error(data.error || 'Your score was not saved. Please try again.');
+}
+
+/** The signed-in student's own result, once the campaign has ended. Null when it wasn't scored. */
+export async function fetchMyEntryResult(campaignId: string): Promise<MyEntryResult | null> {
+  const { response, data } = await postQuestCheck({ action: 'my_entry_result', campaignId });
+  if (!response.ok || data.success !== true) throw new Error(data.error || 'Your scores could not be loaded.');
+  return data.result ?? null;
 }
 
 /** Posts a campaign's new status to Discord (admins only; each phase once). Never throws. */

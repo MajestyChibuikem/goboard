@@ -87,7 +87,7 @@ Time-boxed campus challenges, such as **The GoUni Prayer Book Redesign**:
 - a GitHub repo and a design link, plus the working app and a limited list of changes when the campaign asks for them
 - admin review
 - community voting, where students can't vote for their own entry
-- a judging rubric
+- a judging rubric: admins score each entry against it, and each team sees its own scores and comments when the campaign ends
 
 Admins create campaigns in the app, starting from a preset: **Redesign an existing app**, **Design only** or **Build from scratch**. Campaigns usually unlock at 100 XP.
 

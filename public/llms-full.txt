@@ -308,6 +308,8 @@ Not open yet. Teams improve the existing GoUni Prayer Book web app and finish wi
 ### Judging
 Every campaign shows its rubric and points before students enter. Student votes can be one part; nobody can vote for an entry they are on.
 
+When entries close, admins score each approved entry on every rubric line. Several admins' scores are averaged, and an admin can't score an entry they are on. Admins choose the winners. Scores stay private until the campaign ends; then each team sees its own averages and the judges' comments, not other teams' scores.
+
 - **Reward**: +50 XP for everyone on the entry when it is approved, plus the campaign's own rewards.
 
 ---
@@ -354,7 +356,7 @@ The Literature Club (`/lit-club`) is GoBoard's creative and technical writing co
 ## Chapter 15: Admin Guide
 
 Admins (`isAdmin: true`) have access to `/admin` with dedicated management tabs:
-1. **Prayer Book Campaign (`design-campaign`)**: Review submitted repositories, 80-word README pitches, and Figma links. Approve (+50 XP), reject with feedback, or mark winners.
+1. **Prayer Book Campaign (`design-campaign`)**: Review submitted repositories, 80-word README pitches, and Figma links. Approve (+50 XP), or reject with feedback. When entries close, score them against the campaign's rubric on the judging board, which ranks them by average, then crown the winners and end the campaign.
 2. **Student ID Verification (`id-verification`)**: Inspect ID photos in the lightbox inspector, match matriculation details, and verify or reject.
 3. **Payday & Economy (`payday`)**: Manage season conversion rates, export CSV payout sheets, and record bank transfers.
 4. **Project Queue (`projects`)**: Approve or reject pending student software submissions.
