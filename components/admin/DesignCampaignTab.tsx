@@ -32,7 +32,7 @@ export function DesignCampaignTab({ entries, lightbox }: { entries: CampaignEntr
 
   return (
     <div className="space-y-4">
-      <CampaignEditor onSelect={setEntriesCampaignId} />
+      <CampaignEditor onSelect={setEntriesCampaignId} entries={entries} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
         <h3 className="text-sm font-bold text-neutral-900 dark:text-white">

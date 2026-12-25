@@ -12,11 +12,20 @@ import {
 import type { CampaignHub } from './useCampaignHub';
 import { LockedCampaignVault } from './LockedCampaignVault';
 import { EntryAppLink, EntryChanges, MemberList } from './EntryExtras';
+import { MyResult } from './MyResult';
 import { entryNames, entryTypeLabel } from '../../shared/campaignTeams';
+import { entryPeople } from '../../shared/campaignScores';
 
 /** Part of the campaign window (moved out of CampaignHubModal.tsx unchanged). */
 export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: Campaign }) {
   const { handleVoteSubmission, isCampaignUnlocked, phase, submissions, user, votingId, votingOpen, winners } = hub;
+  const entered =
+    !!user &&
+    submissions.some(
+      (s) =>
+        (s.status === 'approved' || s.status === 'winner') &&
+        entryPeople({ ...s, memberUids: s.members.map((m) => m.uid) }).includes(user.uid)
+    );
 
   return (
     <div>
@@ -54,6 +63,8 @@ export function SubmissionsTab({ hub, campaign }: { hub: CampaignHub; campaign: 
               </div>
             </div>
           )}
+
+          {phase === 'closed' && entered && <MyResult campaign={campaign} />}
 
           {submissions.length === 0 ? (
             <div className="p-10 text-center rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 space-y-2">

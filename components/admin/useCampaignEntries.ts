@@ -8,6 +8,7 @@ import {
 } from '../../services/firestoreService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../Toast';
+import { entryNames } from '../../shared/campaignTeams';
 
 // Moved out of AdminQueue.tsx unchanged; AdminQueue calls this hook so the state
 // lives as long as the admin page does (switching tabs keeps drafts and filters).
@@ -58,10 +59,13 @@ export function useCampaignEntries() {
 
   const handleCrownCampaignWinner = async (submissionId: string) => {
     if (!profile) return;
+    const entry = campaignSubmissions.find((s) => s.id === submissionId);
+    const names = entry ? entryNames(entry) : 'this entry';
+    if (!window.confirm(`Crown ${names} as a winner? Students see it straight away.`)) return;
     setCampaignProcessingId(submissionId);
     try {
       await markCampaignSubmissionWinner(submissionId, profile.uid);
-      toast('🏆 Crowned as GoUni Prayer Book Redesign Winner!', 'success');
+      toast(`🏆 ${names} crowned as a winner!`, 'success');
     } catch (err: any) {
       toast(err?.message || 'Failed to mark winner', 'error');
     } finally {
