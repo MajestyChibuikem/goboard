@@ -185,7 +185,7 @@ npm run preview   # serve the production build
 ```bash
 npm test             # unit tests
 npm run test:rules   # Firestore security rules, against the emulator
-npm run test:e2e     # submit → approve → XP, end to end, against the emulator
+npm run test:e2e     # project XP and a whole campaign season, end to end, against the emulator
 ```
 
 The emulator tests need **Java 21 or newer**. CI (`.github/workflows/ci.yml`) runs the build and all three test suites on every pull request.

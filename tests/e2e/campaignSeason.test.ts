@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { doc, getDoc, getDocs, collection, query, where } from 'firebase/firestore';
 import { dbOf, signInAs, startE2e, stopE2e } from './harness';
 import { applyPreset } from '../../shared/campaignPresets';
@@ -11,7 +11,7 @@ import { XP_VALUES } from '../../shared/xpRules';
 // pairing, entries, votes, judging, winner. See harness.ts for what is real and what isn't.
 //
 // The security rules use the real clock, so instead of waiting, `daysPass` moves the
-// campaign's dates back. The steps build on each other: read the first failure.
+// campaign's dates back. The steps build on each other, so one failure skips the rest.
 
 const DAY = 86400000;
 const ID = 'e2e-season';
@@ -160,6 +160,11 @@ afterAll(stopE2e);
 describe('a campaign season', () => {
   let entryA = '';
   let entryB = '';
+  let broken = false;
+  beforeEach(({ skip, onTestFailed }) => {
+    skip(broken, 'An earlier step failed.');
+    onTestFailed(() => void (broken = true));
+  });
 
   it('an admin creates it from a preset, and students see it once it is published', async () => {
     const boss = await signInAs('boss');

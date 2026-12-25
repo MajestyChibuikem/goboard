@@ -48,7 +48,7 @@ let env: RulesTestEnvironment;
 let signingKey: KeyObject;
 let publicCert: string;
 let gitHub: GitHub | null = null;
-const contexts: Record<string, { db: any; token: string }> = {};
+const contexts: Record<string, { claims: Record<string, unknown>; db: any; token: string }> = {};
 
 /** Every XP call the app makes, with the server's answer. */
 export const xpCalls: Array<{ uid: string; type: string; status: number; body: any }> = [];
@@ -72,13 +72,17 @@ function signToken(uid: string, extraClaims: Record<string, unknown> = {}) {
   return `${input}.${signer.sign(signingKey).toString('base64url')}`;
 }
 
+const connect = (uid: string, claims: Record<string, unknown>) =>
+  env.authenticatedContext(uid, { email: `${uid}@example.com`, ...claims }).firestore();
+
 /**
- * Signs in as `uid` and loads a fresh copy of the app code, as a new browser session
- * would. (The app creates its collection references when it loads, bound to that
- * user's database connection.)
+ * Signs in as `uid` with a new database connection and a fresh copy of the app code, as a
+ * new browser session would. (An old connection can first answer with what it remembers,
+ * and the app's collection references are bound to the connection it loaded with.)
  */
 export async function signInAs(uid: string) {
   const ctx = contexts[uid];
+  ctx.db = connect(uid, ctx.claims);
   session.db = ctx.db;
   session.auth = { currentUser: { uid, getIdToken: async () => ctx.token } };
   vi.resetModules();
@@ -90,6 +94,9 @@ export async function signInAs(uid: string) {
 /** That user's own database connection, with the security rules applied. */
 export const dbOf = (uid: string) => contexts[uid].db;
 
+// Some addresses are served by another file: /api/project-availability is api/names.ts.
+const rewrites: Array<{ source: string; destination: string }> = JSON.parse(readFileSync('vercel.json', 'utf8')).rewrites;
+
 // fetch('/api/<name>') runs api/<name>.ts in-process, as Vercel would.
 async function fakeFetch(url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
   const gitHubPath = /^https:\/\/api\.github\.com(\/.*)$/.exec(url)?.[1];
@@ -97,14 +104,15 @@ async function fakeFetch(url: string, init: { method?: string; headers?: Record<
     const { status, body } = gitHub(gitHubPath);
     return { ok: status === 200, status, headers: new Headers(), json: async () => body };
   }
-  const match = /^\/api\/([a-z-]+)$/.exec(url);
+  const target = new URL(rewrites.find((w) => w.source === url)?.destination ?? url, 'https://goboard.test');
+  const match = /^\/api\/([a-z-]+)$/.exec(target.pathname);
   if (!match) throw new Error(`Unexpected fetch in e2e test: ${url}`);
   const { default: handler } = await import(`../../api/${match[1]}.ts`);
   // The server code may have been reloaded by signInAs: point it at the test key again.
   (await import('../../api/_lib/admin')).__setCertFetcherForTests(async () => ({ [KID]: publicCert }));
   const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(init.headers || {})) headers[k.toLowerCase()] = v;
-  const req = { method: init.method || 'GET', headers, body: init.body ? JSON.parse(init.body) : {}, query: {} };
+  const req = { method: init.method || 'GET', headers, body: init.body ? JSON.parse(init.body) : {}, query: Object.fromEntries(target.searchParams) };
   let status = 200;
   let payload: any = undefined;
   const res: any = {
@@ -159,7 +167,8 @@ export async function startE2e(people: Person[], opts: { gitHub?: GitHub } = {})
 
   for (const { uid, claims = {}, profile } of people) {
     contexts[uid] = {
-      db: env.authenticatedContext(uid, { email: `${uid}@example.com`, ...claims }).firestore(),
+      claims,
+      db: connect(uid, claims),
       token: signToken(uid, claims),
     };
     if (profile) await adminDb.collection('users').doc(uid).set({ uid, ...profile });
