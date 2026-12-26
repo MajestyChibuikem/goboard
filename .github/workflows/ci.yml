@@ -25,5 +25,5 @@ jobs:
         run: npm test
       - name: Firestore rules tests (emulator)
         run: npm run test:rules
-      - name: Submit → approve → XP smoke test (emulator)
+      - name: End-to-end tests, project XP and a campaign season (emulator)
         run: npm run test:e2e
